@@ -3,13 +3,13 @@ frontend:
   phases:
     preBuild:
       commands:
-        - npm install
-        - npm install --workspace=Frontend --save-optional --no-save @rollup/rollup-linux-x64-gnu lightningcss-linux-x64-gnu
+        - rm -f package-lock.json
+        - npm install --include=optional
     build:
       commands:
         - npm run build
   artifacts:
-    baseDirectory: dist/public
+    baseDirectory: Frontend/dist/public
     files:
       - '**/*'
   cache:
