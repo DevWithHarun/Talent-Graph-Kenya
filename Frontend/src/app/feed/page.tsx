@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo, useRef } from 'react';
+import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { Link, useLocation } from 'wouter';
 import {
   addDoc,
@@ -13,16 +13,22 @@ import {
   query,
   updateDoc,
 } from 'firebase/firestore';
-import { useCollection, useDoc, useFirestore, useMemoFirebase, useUser } from '@/firebase';
+import { useCollection, useDoc, useFirebaseApp, useFirestore, useMemoFirebase, useUser } from '@/firebase';
 import { Button } from '@/components/ui/button';
 import type { AthleteProfile, UserAccount } from '@/lib/types';
 import { AthleteProfileTab } from '@/components/dashboard/athlete-profile-tab';
+import { uploadFileWithProgress } from '@/firebase/storage';
+import './feed.css';
+
+const MAX_FEED_MEDIA_SIZE = 50 * 1024 * 1024;
 
 interface StoryItem {
   id: string;
+  authorId?: string;
   name: string;
   avatar: string;
   image: string;
+  videoUrl?: string;
   caption: string;
 }
 
@@ -73,6 +79,7 @@ interface FirestoreNotification {
 export default function FeedPage() {
   const [, setLocation] = useLocation();
   const firestore = useFirestore();
+  const firebaseApp = useFirebaseApp();
   const { user } = useUser();
 
   // Active Tab: 'feed' | 'profile' | 'analytics' | 'alerts'
@@ -88,7 +95,7 @@ export default function FeedPage() {
   const [videoModalOpen, setVideoModalOpen] = useState(false);
   const [videoData, setVideoData] = useState<{ title: string; src?: string; thumb?: string }>({ title: '' });
   const [storyModalOpen, setStoryModalOpen] = useState(false);
-  const [storyData, setStoryData] = useState<{ name: string; image: string; caption: string }>({ name: '', image: '', caption: '' });
+  const [storyData, setStoryData] = useState<{ name: string; image: string; videoUrl?: string; caption: string }>({ name: '', image: '', caption: '' });
   const [messagesModalOpen, setMessagesModalOpen] = useState(false);
 
   // Create Post Form State
@@ -97,8 +104,9 @@ export default function FeedPage() {
   const [currentStyle, setCurrentStyle] = useState<'gold' | 'neon' | 'fire' | 'scout'>('gold');
   const [currentEffect, setCurrentEffect] = useState<'none' | 'spotlight' | 'warm' | 'bw'>('none');
   const [attachedMediaType, setAttachedMediaType] = useState<'photo' | 'video' | null>(null);
-  const [attachedMediaUrl, setAttachedMediaUrl] = useState<string>('');
+  const [attachedMediaFile, setAttachedMediaFile] = useState<File | null>(null);
   const [mediaPreview, setMediaPreview] = useState<string | null>(null);
+  const [mediaUploadProgress, setMediaUploadProgress] = useState<number | null>(null);
   const [isPublishing, setIsPublishing] = useState(false);
 
   // File input ref
@@ -125,6 +133,13 @@ export default function FeedPage() {
   }, [firestore]);
 
   const { data: realPosts, isLoading: isPostsLoading } = useCollection<FirestorePost>(postsQuery);
+  const latestPost = realPosts?.[0];
+
+  const latestPostAthleteDocRef = useMemoFirebase(() => {
+    if (!firestore || !latestPost?.authorId) return null;
+    return doc(firestore, 'athletes', latestPost.authorId);
+  }, [firestore, latestPost?.authorId]);
+  const { data: latestPostAthlete } = useDoc<AthleteProfile>(latestPostAthleteDocRef);
 
   // ── Real Notifications Query ──
   const notifsQuery = useMemoFirebase(() => {
@@ -164,6 +179,12 @@ export default function FeedPage() {
     return doc(firestore, 'users', user.uid);
   }, [firestore, user?.uid]);
   const { data: userAccount } = useDoc<UserAccount>(userAccountDocRef);
+
+  useEffect(() => {
+    return () => {
+      if (mediaPreview?.startsWith('blob:')) URL.revokeObjectURL(mediaPreview);
+    };
+  }, [mediaPreview]);
 
   const handleProfileClick = () => {
     if (!user) {
@@ -254,38 +275,33 @@ export default function FeedPage() {
   }, [dbAthletes, realPosts]);
 
   const displayStories: StoryItem[] = useMemo(() => {
-    if (realStories && realStories.length > 0) return realStories;
-    return [
-      {
-        id: 's1',
-        name: 'James',
-        avatar: 'https://images.unsplash.com/photo-1546519638-68e109498ffc?auto=format&fit=crop&q=80&w=800',
-        image: 'https://images.unsplash.com/photo-1546519638-68e109498ffc?auto=format&fit=crop&q=80&w=800',
-        caption: 'Matchday Preparations',
-      },
-      {
-        id: 's2',
-        name: 'Sarah',
-        avatar: 'https://images.unsplash.com/photo-1517649763962-0c623066013b?auto=format&fit=crop&q=80&w=800',
-        image: 'https://images.unsplash.com/photo-1517649763962-0c623066013b?auto=format&fit=crop&q=80&w=800',
-        caption: 'Agility & Ladder Drill Session',
-      },
-      {
-        id: 's3',
-        name: 'Marcus',
-        avatar: 'https://images.unsplash.com/photo-1574629810360-7efbbe195018?auto=format&fit=crop&q=80&w=800',
-        image: 'https://images.unsplash.com/photo-1574629810360-7efbbe195018?auto=format&fit=crop&q=80&w=800',
-        caption: 'Tactical Board Breakdown',
-      },
-      {
-        id: 's4',
-        name: 'Trials',
-        avatar: 'https://images.unsplash.com/photo-1508098682722-e99c43a406b2?auto=format&fit=crop&q=80&w=800',
-        image: 'https://images.unsplash.com/photo-1508098682722-e99c43a406b2?auto=format&fit=crop&q=80&w=800',
-        caption: 'Regional Trials Final',
-      },
-    ];
-  }, [realStories]);
+    if (realStories?.length) {
+      return realStories.map((story) => {
+        const athlete = dbAthletes?.find((profile) => profile.uid === story.authorId);
+        return athlete
+          ? {
+              ...story,
+              name: [athlete.firstName, athlete.lastName].filter(Boolean).join(' ') || athlete.nickname || athlete.username || story.name,
+              avatar: athlete.photoUrl || story.avatar,
+            }
+          : story;
+      });
+    }
+    if (!latestPost) return [];
+
+    const athleteName = [latestPostAthlete?.firstName, latestPostAthlete?.lastName].filter(Boolean).join(' ');
+    const image = latestPost.mediaType === 'video'
+      ? latestPost.videoThumb || ''
+      : latestPost.imageUrl || latestPost.mediaUrl || latestPost.videoThumb || '';
+    return [{
+      id: latestPost.id,
+      name: athleteName || latestPostAthlete?.nickname || latestPost.authorName || 'Athlete',
+      avatar: latestPostAthlete?.photoUrl || latestPost.authorAvatar || image,
+      image,
+      videoUrl: latestPost.mediaType === 'video' ? latestPost.videoUrl || latestPost.mediaUrl : undefined,
+      caption: latestPost.content || latestPost.videoTitle || 'Latest post',
+    }];
+  }, [realStories, latestPost, latestPostAthlete, dbAthletes]);
 
   // Filtered Real Posts
   const filteredPosts = useMemo(() => {
@@ -364,28 +380,23 @@ export default function FeedPage() {
 
     const isVideo = file.type.startsWith('video/');
     const isImage = file.type.startsWith('image/');
-
-    if (isVideo) {
-      setAttachedMediaType('video');
-      const reader = new FileReader();
-      reader.onload = (event) => {
-        const url = event.target?.result as string;
-        setAttachedMediaUrl(url);
-        setMediaPreview(url);
-        showToast('Video attached!');
-      };
-      reader.readAsDataURL(file);
-    } else if (isImage) {
-      setAttachedMediaType('photo');
-      const reader = new FileReader();
-      reader.onload = (event) => {
-        const url = event.target?.result as string;
-        setAttachedMediaUrl(url);
-        setMediaPreview(url);
-        showToast('Photo attached!');
-      };
-      reader.readAsDataURL(file);
+    if (!isVideo && !isImage) {
+      showToast('Choose an image or video file.');
+      e.target.value = '';
+      return;
     }
+    if (file.size > MAX_FEED_MEDIA_SIZE) {
+      showToast('Media files must be 50 MB or smaller.');
+      e.target.value = '';
+      return;
+    }
+
+    setAttachedMediaType(isVideo ? 'video' : 'photo');
+    setAttachedMediaFile(file);
+    setMediaPreview(URL.createObjectURL(file));
+    setMediaUploadProgress(null);
+    showToast(isVideo ? 'Video attached!' : 'Photo attached!');
+    e.target.value = '';
   };
 
   const handleLikeToggle = async (postId: string) => {
@@ -476,7 +487,7 @@ export default function FeedPage() {
       setAuthPromptOpen(true);
       return;
     }
-    if (!postContent.trim() && !attachedMediaUrl) {
+    if (!postContent.trim() && !attachedMediaFile) {
       showToast('Please enter post text or attach photo/video.');
       return;
     }
@@ -487,11 +498,25 @@ export default function FeedPage() {
 
     setIsPublishing(true);
     try {
-      const authorName = user.displayName || user.email?.split('@')[0] || 'Verified Athlete';
-      const authorAvatar = user.photoURL || '';
+      const profileName = [currentAthleteProfile?.firstName, currentAthleteProfile?.lastName].filter(Boolean).join(' ');
+      const accountName = [userAccount?.firstName, userAccount?.lastName].filter(Boolean).join(' ');
+      const authorName = profileName || currentAthleteProfile?.nickname || accountName || user.displayName || user.email?.split('@')[0] || 'Verified Athlete';
+      const authorAvatar = currentAthleteProfile?.photoUrl || user.photoURL || '';
 
       const isVideo = attachedMediaType === 'video';
       const isPhoto = attachedMediaType === 'photo';
+      let mediaUrl: string | null = null;
+
+      if (attachedMediaFile) {
+        const safeFileName = attachedMediaFile.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+        const storagePath = `feed/${user.uid}/${Date.now()}-${safeFileName}`;
+        setMediaUploadProgress(0);
+        mediaUrl = await uploadFileWithProgress(firebaseApp, storagePath, attachedMediaFile, (progress) => {
+          if (progress.state === 'running' || progress.state === 'success') {
+            setMediaUploadProgress(progress.progress);
+          }
+        });
+      }
 
       const newPostData = {
         authorId: user.uid,
@@ -512,10 +537,10 @@ export default function FeedPage() {
             : '⭐ FKF VERIFIED',
         platform: currentPlatform,
         content: postContent.trim(),
-        imageUrl: isPhoto ? attachedMediaUrl : null,
-        videoUrl: isVideo ? attachedMediaUrl : null,
-        videoThumb: isVideo ? attachedMediaUrl : null,
-        mediaUrl: attachedMediaUrl || null,
+        imageUrl: isPhoto ? mediaUrl : null,
+        videoUrl: isVideo ? mediaUrl : null,
+        videoThumb: null,
+        mediaUrl,
         mediaType: attachedMediaType || null,
         videoTitle: isVideo ? 'Verified Match & Drill Reel' : null,
         effect: currentEffect,
@@ -529,20 +554,22 @@ export default function FeedPage() {
       await addDoc(collection(firestore, 'feed_posts'), newPostData);
       setPostContent('');
       setAttachedMediaType(null);
-      setAttachedMediaUrl('');
+      setAttachedMediaFile(null);
       setMediaPreview(null);
+      setMediaUploadProgress(null);
       setCreateModalOpen(false);
       showToast('Post published to verified feed stream!');
     } catch (err) {
       console.error('Error publishing post:', err);
-      showToast('Failed to publish post. Please check permissions.');
+      const message = err instanceof Error ? err.message : 'Unknown publishing error.';
+      showToast(`Failed to publish post: ${message}`);
     } finally {
       setIsPublishing(false);
     }
   };
 
   return (
-    <div className="bg-[#020617] text-slate-100 min-h-screen flex flex-col antialiased selection:bg-amber-400 selection:text-slate-950 pb-20 font-sans">
+    <div className="tg-feed bg-[#020617] text-slate-100 min-h-screen flex flex-col antialiased selection:bg-amber-400 selection:text-slate-950 pb-20 font-sans">
       <style>{`
         .scrollbar-none::-webkit-scrollbar { display: none; }
         .scrollbar-none { -ms-overflow-style: none; scrollbar-width: none; }
@@ -680,17 +707,23 @@ export default function FeedPage() {
                   <div
                     key={story.id || `story-${idx}`}
                     onClick={() => {
-                      setStoryData({ name: story.name, image: story.image, caption: story.caption });
+                      setStoryData({ name: story.name, image: story.image, videoUrl: story.videoUrl, caption: story.caption });
                       setStoryModalOpen(true);
                     }}
                     className="flex flex-col items-center space-y-1.5 cursor-pointer shrink-0 group"
                   >
-                    <div className="w-[64px] h-[64px] rounded-full p-0.5 bg-gradient-to-tr from-amber-400 via-rose-500 to-sky-400 group-hover:scale-105 transition shadow-md">
-                      <img
-                        src={story.avatar}
-                        alt={story.name}
-                        className="w-full h-full object-cover rounded-full border-2 border-[#020617]"
-                      />
+                    <div className="w-[64px] h-[64px] rounded-full p-0.5 bg-gradient-to-tr from-[#2de2c3] via-[#36a6b8] to-[#2de2c3] group-hover:scale-105 transition shadow-md">
+                      {story.avatar ? (
+                        <img
+                          src={story.avatar}
+                          alt={story.name}
+                          className="w-full h-full object-cover rounded-full border-2 border-[#020617]"
+                        />
+                      ) : (
+                        <span className="w-full h-full rounded-full border-2 border-[#020617] bg-[#08202a] flex items-center justify-center text-sm font-bold text-white">
+                          {story.name.slice(0, 2).toUpperCase()}
+                        </span>
+                      )}
                     </div>
                     <span className="text-[11px] font-bold text-white truncate w-16 text-center">{story.name}</span>
                   </div>
@@ -844,7 +877,7 @@ export default function FeedPage() {
 
                 const hasVideo = !!(post.videoUrl || post.videoThumb || (post.mediaType === 'video' && post.mediaUrl));
                 const videoSource = post.videoUrl || post.mediaUrl || '';
-                const videoPoster = post.videoThumb || post.mediaUrl || '';
+                const videoPoster = post.videoThumb || (post.mediaType === 'video' ? '' : post.mediaUrl || '');
 
                 const hasPhoto = !!(post.imageUrl || (post.mediaType !== 'video' && post.mediaUrl)) && !hasVideo;
                 const photoSource = post.imageUrl || post.mediaUrl || '';
@@ -930,11 +963,15 @@ export default function FeedPage() {
                             playsInline
                           />
                         ) : (
-                          <img
-                            src={videoPoster || 'https://images.unsplash.com/photo-1508098682722-e99c43a406b2?auto=format&fit=crop&q=80&w=1000'}
-                            alt="Video thumbnail"
-                            className="w-full h-full object-cover opacity-85 group-hover:scale-105 transition duration-500"
-                          />
+                          videoPoster ? (
+                            <img
+                              src={videoPoster}
+                              alt="Video thumbnail"
+                              className="w-full h-full object-cover opacity-85 group-hover:scale-105 transition duration-500"
+                            />
+                          ) : (
+                            <div className="w-full h-full bg-gradient-to-br from-[#0a2530] to-[#06141c]" aria-hidden="true" />
+                          )
                         )}
                         <div className="absolute inset-0 bg-gradient-to-t from-slate-950/80 via-transparent flex flex-col justify-between p-3.5">
                           <span className="self-start text-[10px] font-bold text-white bg-black/80 px-2.5 py-1 rounded-md border border-white/10 flex items-center space-x-1">
@@ -1315,6 +1352,14 @@ export default function FeedPage() {
         )}
       </main>
 
+      <footer className="w-full border-t border-[#2de2c3]/15 bg-[#08202a] px-4 py-5 text-center text-xs text-[#a9bcc4]">
+        <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2">
+          <Link href="/terms-of-use" className="transition hover:text-[#2de2c3]">Terms of Use</Link>
+          <Link href="/privacy-policy" className="transition hover:text-[#2de2c3]">Privacy Policy</Link>
+        </div>
+        <p className="mt-3 text-[10px]">&copy; {new Date().getFullYear()} Talent Graph</p>
+      </footer>
+
       {/* ========================================================================= */}
       {/* 3. EXACT 5-TAB BOTTOM NAVIGATION BAR */}
       {/* Feed | Profile | + | Analytics | Alerts */}
@@ -1478,8 +1523,9 @@ export default function FeedPage() {
                   type="button"
                   onClick={() => {
                     setMediaPreview(null);
-                    setAttachedMediaUrl('');
+                    setAttachedMediaFile(null);
                     setAttachedMediaType(null);
+                    setMediaUploadProgress(null);
                   }}
                   className="absolute top-2 right-2 w-7 h-7 rounded-full bg-black/80 text-white flex items-center justify-center hover:bg-rose-600 transition"
                   title="Remove media"
@@ -1615,7 +1661,11 @@ export default function FeedPage() {
                 onClick={handlePublishPost}
                 className="bg-amber-400 hover:bg-amber-300 text-slate-950 font-black px-5 py-2 rounded-full text-xs transition shadow-md shadow-amber-500/20 cursor-pointer disabled:opacity-50"
               >
-                {isPublishing ? 'Publishing...' : 'Publish Post'}
+                {isPublishing
+                  ? mediaUploadProgress === null
+                    ? 'Publishing...'
+                    : `Uploading ${mediaUploadProgress}%`
+                  : 'Publish Post'}
               </button>
             </div>
           </div>
@@ -1668,7 +1718,13 @@ export default function FeedPage() {
               <i className="fa-solid fa-xmark"></i>
             </button>
             <div className="rounded-3xl overflow-hidden border border-[#334155] relative h-[480px]">
-              <img src={storyData.image} alt={storyData.name} className="w-full h-full object-cover" />
+              {storyData.videoUrl ? (
+                <video src={storyData.videoUrl} controls autoPlay playsInline className="w-full h-full object-contain bg-black" />
+              ) : storyData.image ? (
+                <img src={storyData.image} alt={storyData.name} className="w-full h-full object-cover" />
+              ) : (
+                <div className="w-full h-full bg-gradient-to-br from-[#0a2530] to-[#06141c]" aria-hidden="true" />
+              )}
               <div className="absolute top-4 left-4 flex items-center space-x-2 bg-black/60 backdrop-blur px-3 py-1.5 rounded-full">
                 <span className="font-bold text-xs text-white">{storyData.name}</span>
               </div>

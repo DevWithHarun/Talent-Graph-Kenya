@@ -141,9 +141,15 @@ export function uploadFileWithProgress(
         reject(error);
       },
       async () => {
-        const downloadUrl = await getDownloadURL(uploadTask.snapshot.ref);
-        onProgress({ progress: 100, state: 'success', downloadUrl });
-        resolve(downloadUrl);
+        try {
+          const downloadUrl = await getDownloadURL(uploadTask.snapshot.ref);
+          onProgress({ progress: 100, state: 'success', downloadUrl });
+          resolve(downloadUrl);
+        } catch (error) {
+          const message = error instanceof Error ? error.message : 'Could not retrieve the uploaded file URL';
+          onProgress({ progress: 0, state: 'error', error: message });
+          reject(error);
+        }
       }
     );
   });

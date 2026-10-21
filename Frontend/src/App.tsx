@@ -118,6 +118,8 @@ const PrivacyPolicyPage = lazy(() => import('@/app/privacy-policy/page'));
 const TermsOfUsePage = lazy(() => import('@/app/terms-of-use/page'));
 const FeedPage = lazy(() => import('@/app/feed/page'));
 const AthletesPage = lazy(() => import('@/app/athletes/page'));
+const AboutPage = lazy(() => import('@/components/landing/landing-pages').then(m => ({ default: m.AboutContent })));
+const FeaturesPage = lazy(() => import('@/components/landing/landing-pages').then(m => ({ default: m.FeaturesContent })));
 
 // Public profile
 const ScoutPublicPage = lazy(() => import('@/app/scout/[username]/page'));
@@ -334,6 +336,8 @@ export default function App() {
                 <Route path="/jobs">{() => <S><JobsPage /></S>}</Route>
 
                 {/* ── Misc public pages ── */}
+                <Route path="/about">{() => <S><AboutPage /></S>}</Route>
+                <Route path="/features">{() => <S><FeaturesPage /></S>}</Route>
                 <Route path="/support">{() => <S><SupportPage /></S>}</Route>
                 <Route path="/help">{() => <S><HelpPage /></S>}</Route>
                 <Route path="/invite/:id">{() => <S><InvitePage /></S>}</Route>

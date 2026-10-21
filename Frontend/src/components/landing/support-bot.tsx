@@ -381,7 +381,7 @@ You can also track it right now in the **"🔍 Track Case"** tab above using you
       {!isOpen && showPromptBadge && (
         <div 
           onClick={() => setIsOpen(true)}
-          className="fixed bottom-20 right-4 sm:bottom-22 sm:right-5 z-50 flex items-center gap-2 rounded-full border border-white/20 bg-[var(--surface-dark)]/95 px-3.5 py-1.5 text-xs font-semibold text-white shadow-2xl backdrop-blur-md cursor-pointer transition-all hover:scale-105 active:scale-95"
+          className="fixed bottom-[calc(9rem_+_env(safe-area-inset-bottom,_0px))] right-4 sm:bottom-22 sm:right-5 z-50 flex items-center gap-2 rounded-full border border-white/20 bg-[var(--surface-dark)]/95 px-3.5 py-1.5 text-xs font-semibold text-white shadow-2xl backdrop-blur-md cursor-pointer transition-all hover:scale-105 active:scale-95"
         >
           <span className="flex h-2 w-2 rounded-full bg-[var(--glow-color)] animate-ping" />
           <span className="text-[var(--glow-color)]">Need help?</span>
@@ -401,7 +401,7 @@ You can also track it right now in the **"🔍 Track Case"** tab above using you
         <button
           onClick={() => setIsOpen(true)}
           aria-label="Open AI Support & Onboarding Bot"
-          className="fixed bottom-4 right-4 sm:bottom-5 sm:right-5 z-50 group flex h-14 w-14 items-center justify-center rounded-full bg-[var(--secondary-color)] text-white shadow-2xl transition-all duration-300 hover:scale-110 active:scale-95 hover:bg-[var(--secondary-hover)] focus:outline-none focus:ring-4 focus:ring-[var(--glow-color)]/30 touch-manipulation"
+          className="fixed bottom-[calc(5rem_+_env(safe-area-inset-bottom,_0px))] right-4 sm:bottom-5 sm:right-5 z-50 group flex h-14 w-14 items-center justify-center rounded-full bg-[var(--secondary-color)] text-white shadow-2xl transition-all duration-300 hover:scale-110 active:scale-95 hover:bg-[var(--secondary-hover)] focus:outline-none focus:ring-4 focus:ring-[var(--glow-color)]/30 touch-manipulation"
         >
           <Bot className="h-6 w-6 transition-transform group-hover:rotate-12" />
           <span className="absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-[var(--glow-color)] text-[9px] font-black text-black">
