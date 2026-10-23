@@ -31,6 +31,7 @@ const GoogleCompletePage = lazy(() => import('@/app/auth/google-complete/page'))
 
 // Onboarding
 const OnboardingPage = lazy(() => import('@/app/onboarding/page'));
+const OnboardingMetricsPage = lazy(() => import('@/app/onboarding/metrics/page'));
 
 // Athlete dashboard sub-pages
 const AchievementsPage = lazy(() => import('@/app/dashboard/achievements/page'));
@@ -165,6 +166,7 @@ export default function App() {
                 <Route path="/auth/google-complete">{() => <S><GoogleCompletePage /></S>}</Route>
 
                 {/* ── Onboarding ── */}
+                <Route path="/onboarding/metrics">{() => <S><OnboardingMetricsPage /></S>}</Route>
                 <Route path="/onboarding/:step?">{() => <S><OnboardingPage /></S>}</Route>
 
                 {/* ── Athlete dashboard sub-pages (layout-wrapped) ── */}

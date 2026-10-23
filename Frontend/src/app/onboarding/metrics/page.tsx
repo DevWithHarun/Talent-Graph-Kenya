@@ -33,9 +33,9 @@ export default function MetricsPage() {
   const { data: athleteProfile, isLoading: isAthleteProfileLoading } = useDoc<AthleteProfile>(athleteDocRef);
 
   const athleteMetrics = useMemo(() => {
-    if (!athleteProfile?.sport || !athleteProfile?.position) return [];
+    if (!athleteProfile?.sport) return [];
     const sportMetrics = positionalMetrics[athleteProfile.sport];
-    const allPositionalMetrics = sportMetrics?.[athleteProfile.position] || sportMetrics?.['default'] || [];
+    const allPositionalMetrics = sportMetrics?.[athleteProfile.position ?? 'default'] || sportMetrics?.['default'] || [];
     return allPositionalMetrics.filter(m => m.athleteInput);
   }, [athleteProfile?.sport, athleteProfile?.position]);
 
@@ -69,7 +69,8 @@ export default function MetricsPage() {
     }
     
     if (athleteProfile && !isAthleteProfileLoading) {
-      if (!athleteProfile.sport || !athleteProfile.position) {
+      const sportRequiresPosition = athleteProfile.sport === 'football' || athleteProfile.sport === 'basketball';
+      if (!athleteProfile.sport || (sportRequiresPosition && !athleteProfile.position)) {
         router.push('/onboarding');
       }
     }

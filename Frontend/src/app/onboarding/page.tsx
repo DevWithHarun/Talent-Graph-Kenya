@@ -118,7 +118,7 @@ const athleteFormSchema = z.object({
   leagueLevel: z.string().min(1, "League level is required"),
   username: z.string().min(3, 'Username must be at least 3 characters.').max(30, 'Username must be 30 characters or less.').regex(/^[a-z0-9_]+$/, 'Username can only contain lowercase letters, numbers, and underscores.'),
   phone: z.string().regex(/^[0-9+\s\-()]{7,15}$/, 'Enter a valid phone number').optional().or(z.literal('')),
-  clubId: z.string().min(1, 'Club selection is required.'),
+  clubId: z.string().optional(),
   clubName: z.string().optional(),
 }).refine(data => {
   if (data.sport === 'football' || data.sport === 'basketball') {
@@ -219,66 +219,92 @@ const AthleteProfileForm = ({ userAccount }: { userAccount: UserAccount }) => {
       
       batch.set(athleteDocRef, athleteData);
 
-      if (values.clubId && values.clubName) {
-        const memberId = `${user.uid}_${values.clubId}`;
-        const pendingRef = doc(firestore, 'clubs', values.clubId, 'pendingMembers', user.uid);
-        const clubMemberRef = doc(firestore, 'club_members', memberId);
-
-        batch.set(pendingRef, {
-          uid: user.uid,
-          fullName: `${userAccount.firstName} ${userAccount.lastName}`,
-          email: userAccount.email || '',
-          phone: values.phone || null,
-          position: values.position || null,
-          jerseyNumber: null,
-          clubId: values.clubId,
-          clubName: values.clubName,
-          status: 'pending',
-          requestedAt: now,
-        });
-
-        batch.set(clubMemberRef, {
-          id: memberId,
-          userId: user.uid,
-          clubId: values.clubId,
-          clubName: values.clubName,
-          displayName: `${userAccount.firstName} ${userAccount.lastName}`,
-          role: 'athlete',
-          status: 'pending',
-          joinedAt: null,
-          invitedAt: now,
-          createdAt: now,
-          source: 'athlete_onboarding',
-        }, { merge: true });
-      }
-
       await batch.commit();
 
-      // ── Auto-claim any ghost_players records matching this athlete ─────────
-      try {
-        const claim = await claimGhostStats(
-          firestore,
-          user.uid,
-          values.phone || null,
-          userAccount.email || null,
-        );
-        if (claim.claimed > 0) {
-          const totalGoals   = claim.stats.reduce((s, m) => s + (m.goals   ?? 0), 0);
-          const totalAssists = claim.stats.reduce((s, m) => s + (m.assists ?? 0), 0);
-          toast({
-            title: `🎉 ${claim.claimed} match record${claim.claimed > 1 ? 's' : ''} claimed!`,
-            description: `Your coach already recorded your stats: ${totalGoals}G ${totalAssists}A across ${claim.claimed} appearance${claim.claimed > 1 ? 's' : ''}. They're now on your profile.`,
-          });
-        }
-      } catch {
-        // Non-fatal — profile was created; ghost claim failing shouldn't block onboarding
-      }
-
-      const description = values.clubId && values.clubName
-        ? `Your request has been sent to ${values.clubName}. You'll be notified once the admin approves you.`
-        : "Your basic profile is saved. Now let's add your performance data.";
-      toast({ title: 'Profile created!', description });
+      toast({
+        title: 'Profile created!',
+        description: "Your profile is saved. You can continue to add your performance data.",
+      });
       router.push('/onboarding/metrics');
+      setIsLoading(false);
+
+      const claimGhostPlayerStats = async () => {
+        try {
+          const claim = await claimGhostStats(
+            firestore,
+            user.uid,
+            values.phone || null,
+            userAccount.email || null,
+          );
+          if (claim.claimed > 0) {
+            const totalGoals = claim.stats.reduce((sum, match) => sum + (match.goals ?? 0), 0);
+            const totalAssists = claim.stats.reduce((sum, match) => sum + (match.assists ?? 0), 0);
+            toast({
+              title: `🎉 ${claim.claimed} match record${claim.claimed > 1 ? 's' : ''} claimed!`,
+              description: `Your coach already recorded your stats: ${totalGoals}G ${totalAssists}A across ${claim.claimed} appearance${claim.claimed > 1 ? 's' : ''}. They're now on your profile.`,
+            });
+          }
+        } catch (error) {
+          console.error('Error claiming athlete ghost stats:', error);
+        }
+      };
+
+      void claimGhostPlayerStats();
+
+      if (values.clubId && values.clubName) {
+        const clubId = values.clubId;
+        const clubName = values.clubName;
+        const submitClubRequest = async () => {
+          try {
+            const memberId = `${user.uid}_${clubId}`;
+            const clubBatch = writeBatch(firestore);
+            const pendingRef = doc(firestore, 'clubs', clubId, 'pendingMembers', user.uid);
+            const clubMemberRef = doc(firestore, 'club_members', memberId);
+
+            clubBatch.set(pendingRef, {
+              uid: user.uid,
+              fullName: `${userAccount.firstName} ${userAccount.lastName}`,
+              email: userAccount.email || '',
+              phone: values.phone || null,
+              position: values.position || null,
+              jerseyNumber: null,
+              clubId,
+              clubName,
+              status: 'pending',
+              requestedAt: now,
+            });
+
+            clubBatch.set(clubMemberRef, {
+              id: memberId,
+              userId: user.uid,
+              clubId,
+              clubName,
+              displayName: `${userAccount.firstName} ${userAccount.lastName}`,
+              role: 'athlete',
+              status: 'pending',
+              joinedAt: null,
+              invitedAt: now,
+              createdAt: now,
+              source: 'athlete_onboarding',
+            }, { merge: true });
+
+            await clubBatch.commit();
+            toast({
+              title: 'Club request sent',
+              description: `Your request has been sent to ${clubName}. You'll be notified once the admin approves you.`,
+            });
+          } catch (error) {
+            console.error('Error creating athlete club request:', error);
+            toast({
+              variant: 'destructive',
+              title: 'Profile saved, but club request failed',
+              description: 'You can continue onboarding and try linking your club again from your profile.',
+            });
+          }
+        };
+
+        void submitClubRequest();
+      }
     } catch (error) {
       console.error("Error creating athlete profile:", error);
       toast({ variant: 'destructive', title: 'Error', description: 'Could not save your profile. Please try again.' });
@@ -444,8 +470,8 @@ const AthleteProfileForm = ({ userAccount }: { userAccount: UserAccount }) => {
             </div>
 
             <div className="space-y-4">
-              <h3 className="text-sm font-black uppercase tracking-widest text-muted-foreground border-b pb-2">Club Affiliation</h3>
-              <p className="text-xs text-muted-foreground">Already part of a club? Link yourself now — they'll approve your request instantly.</p>
+              <h3 className="text-sm font-black uppercase tracking-widest text-muted-foreground border-b pb-2">Club Affiliation <span className="font-normal normal-case tracking-normal">(optional)</span></h3>
+              <p className="text-xs text-muted-foreground">Already part of a club? Link yourself now — they'll approve your request instantly. You can also skip this and add a club later.</p>
               <div className="relative">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
                 <Input
@@ -490,15 +516,14 @@ const AthleteProfileForm = ({ userAccount }: { userAccount: UserAccount }) => {
                 </div>
               )}
 
-              {selectedClubId && (
-                <button
-                  type="button"
-                  onClick={() => { form.setValue('clubId', ''); form.setValue('clubName', ''); setClubSearch(''); }}
-                  className="text-xs text-muted-foreground underline hover:text-foreground transition-colors"
-                >
-                  Clear club selection
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={() => { form.setValue('clubId', ''); form.setValue('clubName', ''); setClubSearch(''); }}
+                className="text-xs text-muted-foreground underline hover:text-foreground transition-colors"
+              >
+                Skip club affiliation for now
+              </button>
+
             </div>
 
             <Button type="submit" className="w-full sm:w-auto font-black uppercase tracking-widest h-12 px-8" disabled={isLoading}>{isLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />} Continue to Metrics</Button>
