@@ -3,8 +3,7 @@ frontend:
   phases:
     preBuild:
       commands:
-        - rm -f package-lock.json
-        - npm install --include=optional
+        - npm ci --include=optional
     build:
       commands:
         - npm run build
