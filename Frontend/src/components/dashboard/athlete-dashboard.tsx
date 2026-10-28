@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Link } from 'wouter';
 import {
   LogOut, Loader2, Target, TrendingUp, ShieldAlert, BarChart3,
-  Eye, Layers, GitGraph, PlusCircle, Play, Zap, ArrowRight,
+  Eye, Layers, SlidersHorizontal, PlusCircle, Play, Zap, ArrowRight,
   CheckCircle2, Home, Pencil, Headphones, User, Trash2,
   Flame, Clock, ShieldCheck, ShieldX, Building2, Bell, CheckCheck,
   Trophy, Settings2, Shield, Sparkles, Gauge, Users, MessageSquare,
@@ -327,18 +327,9 @@ export function AthleteDashboard({ userAccount, athleteProfile }: AthleteDashboa
 
   const QUICK_ACTIONS: { label: string; hint: string; icon: LucideIcon; tone: string; href?: string; onClick?: () => void }[] = [
     { label: 'Log a Match', hint: 'Add stats & minutes', icon: PlusCircle, tone: 'from-teal-500 to-emerald-500', href: '/dashboard/add-match' },
-    { label: 'Rate Attributes', hint: 'Refine your radar', icon: GitGraph, tone: 'from-sky-500 to-indigo-500', href: '/dashboard/update-attributes' },
+    { label: 'Rate Attributes', hint: 'Refine your radar', icon: SlidersHorizontal, tone: 'from-sky-500 to-indigo-500', href: '/dashboard/update-attributes' },
     { label: 'Master Index', hint: 'Update core metrics', icon: Layers, tone: 'from-violet-500 to-fuchsia-500', href: '/onboarding/metrics' },
     { label: 'Upload Media', hint: 'Photo & highlights', icon: Video, tone: 'from-amber-500 to-orange-500', onClick: () => setEditOpen(true) },
-  ];
-
-  const TOOLS: { label: string; icon: LucideIcon; href?: string; onClick?: () => void; badge?: number }[] = [
-    { label: 'Notifications', icon: Bell, onClick: () => setNotificationsOpen(true), badge: unreadCount },
-    { label: 'Achievements', icon: Trophy, href: '/dashboard/achievements' },
-    { label: 'Injury Tracker', icon: Shield, href: '/dashboard/injury-tracker' },
-    { label: 'Public Profile', icon: Eye, href: `/${athleteProfile.username}` },
-    { label: 'Settings', icon: Settings2, href: '/dashboard/settings' },
-    { label: 'Support', icon: Headphones, onClick: () => setSupportOpen(true) },
   ];
 
   const countBadge = (n: number, className?: string) =>
@@ -461,84 +452,75 @@ export function AthleteDashboard({ userAccount, athleteProfile }: AthleteDashboa
       </header>
 
       <div className="flex">
-        {/* ── Sidebar (tablet: icons · desktop: full) ── */}
-        <aside className="hidden md:flex sticky top-16 h-[calc(100dvh-4rem)] w-[76px] lg:w-[256px] shrink-0 flex-col border-r border-slate-200/70 bg-white">
-          <nav className="flex-1 overflow-y-auto px-3 py-5 space-y-6">
+        {/* ── Sidebar ── */}
+        <aside className="hidden md:flex sticky top-16 h-[calc(100dvh-4rem)] w-64 shrink-0 flex-col border-r border-slate-200/70 bg-white">
+          <nav aria-label="Primary" className="flex-1 overflow-y-auto px-3 py-5 space-y-6">
             <div className="space-y-1">
-              <p className="hidden lg:block px-3 pb-1 text-[10px] font-black uppercase tracking-[0.2em] text-slate-400">Menu</p>
+              <h2 className="px-3 pb-1 text-xs font-semibold uppercase tracking-[0.16em] text-slate-400">Menu</h2>
               {TABS.map((tab) => {
-                const active = activeTab === tab.id;
+                const active = window.location.pathname === '/' && activeTab === tab.id;
+                const href = tab.id === 'home' ? '/' : `/?tab=${tab.id}`;
                 return (
-                  <button
+                  <Link
                     key={tab.id}
-                    onClick={() => selectTab(tab.id)}
-                    title={tab.label}
+                    href={href}
+                    onClick={(event) => {
+                      event.preventDefault();
+                      selectTab(tab.id);
+                    }}
+                    aria-current={active ? 'page' : undefined}
                     className={cn(
-                      'group relative flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition',
-                      'justify-center lg:justify-start',
+                      'group relative flex h-10 w-full items-center gap-3 rounded-lg px-3 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 focus-visible:ring-offset-2',
                       active
                         ? 'bg-teal-50 text-teal-700'
-                        : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                        : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900'
                     )}
                   >
                     {active && <span className="absolute left-0 top-1/2 h-6 w-1 -translate-y-1/2 rounded-r-full bg-teal-600" />}
                     <tab.icon className={cn('h-5 w-5 shrink-0', active ? 'text-teal-600' : 'text-slate-400 group-hover:text-slate-600')} />
-                    <span className="hidden lg:block">{tab.label}</span>
-                  </button>
+                    <span>{tab.label}</span>
+                  </Link>
                 );
               })}
               <Link
                 href="/chat"
-                title="Messages"
-                className="group relative flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 justify-center lg:justify-start"
+                aria-current={window.location.pathname === '/chat' || (window.location.pathname === '/' && activeTab === 'messages') ? 'page' : undefined}
+                className={cn(
+                  'group relative flex h-10 w-full items-center gap-3 rounded-lg px-3 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 focus-visible:ring-offset-2',
+                  window.location.pathname === '/chat' || (window.location.pathname === '/' && activeTab === 'messages')
+                    ? 'bg-teal-50 text-teal-700'
+                    : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900'
+                )}
               >
-                <MessageSquare className="h-5 w-5 shrink-0 text-slate-400 group-hover:text-slate-600" />
-                <span className="hidden lg:block flex-1">Messages</span>
-                {countBadge(unreadMessages, 'absolute right-2 top-1.5 lg:static')}
+                <MessageSquare className={cn('h-5 w-5 shrink-0', window.location.pathname === '/chat' || (window.location.pathname === '/' && activeTab === 'messages') ? 'text-teal-600' : 'text-slate-400 group-hover:text-slate-600')} />
+                <span className="flex-1">Messages</span>
+                {countBadge(unreadMessages, 'absolute right-2 top-1.5')}
               </Link>
             </div>
 
             <div className="space-y-1">
-              <p className="hidden lg:block px-3 pb-1 text-[10px] font-black uppercase tracking-[0.2em] text-slate-400">Quick actions</p>
-              <div className="lg:hidden mx-auto h-px w-8 bg-slate-200 mb-2" />
-              {QUICK_ACTIONS.map((a) => (
-                <button
-                  key={a.label}
-                  onClick={() => runAction(a)}
-                  title={a.label}
-                  className="group flex w-full items-center gap-3 rounded-xl px-3 py-2 text-sm font-semibold text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 justify-center lg:justify-start"
-                >
-                  <span className={cn('flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br text-white shadow-sm', a.tone)}>
-                    <a.icon className="h-3.5 w-3.5" />
-                  </span>
-                  <span className="hidden lg:block">{a.label}</span>
-                </button>
-              ))}
-            </div>
-
-            <div className="space-y-1">
-              <p className="hidden lg:block px-3 pb-1 text-[10px] font-black uppercase tracking-[0.2em] text-slate-400">Tools</p>
-              <div className="lg:hidden mx-auto h-px w-8 bg-slate-200 mb-2" />
-              {TOOLS.map((t) => {
-                const inner = (
+              <h2 className="px-3 pb-1 text-xs font-semibold uppercase tracking-[0.16em] text-slate-400">Quick actions</h2>
+              {QUICK_ACTIONS.map((a) => {
+                const content = (
                   <>
-                    <t.icon className="h-[18px] w-[18px] shrink-0 text-slate-400 group-hover:text-slate-600" />
-                    <span className="hidden lg:block flex-1 text-left">{t.label}</span>
-                    {countBadge(t.badge ?? 0, 'absolute right-2 top-1 lg:static')}
+                    <span className={cn('flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br text-white shadow-sm', a.tone)}>
+                      <a.icon className="h-4 w-4" />
+                    </span>
+                    <span>{a.label}</span>
                   </>
                 );
-                const cls = 'group relative flex w-full items-center gap-3 rounded-xl px-3 py-2 text-sm font-semibold text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 justify-center lg:justify-start';
-                return t.href ? (
-                  <Link key={t.label} href={t.href} title={t.label} className={cls}>{inner}</Link>
+                const className = 'group flex h-10 w-full items-center gap-3 rounded-lg px-3 text-sm font-semibold text-slate-500 transition hover:bg-slate-50 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500 focus-visible:ring-offset-2';
+                return a.href ? (
+                  <Link key={a.label} href={a.href} className={className}>{content}</Link>
                 ) : (
-                  <button key={t.label} onClick={t.onClick} title={t.label} className={cls}>{inner}</button>
+                  <button key={a.label} onClick={() => runAction(a)} className={className}>{content}</button>
                 );
               })}
             </div>
           </nav>
 
           {/* Profile strength mini-card */}
-          <div className="hidden lg:block border-t border-slate-200/70 p-4">
+          <div className="border-t border-slate-200/70 p-4">
             <div className="rounded-2xl bg-gradient-to-br from-slate-900 to-teal-900 p-4 text-white">
               <div className="flex items-center justify-between text-[10px] font-black uppercase tracking-[0.18em] text-teal-200">
                 <span>Profile strength</span>
@@ -548,7 +530,7 @@ export function AthleteDashboard({ userAccount, athleteProfile }: AthleteDashboa
                 <div className="h-full rounded-full bg-gradient-to-r from-teal-400 to-emerald-300" style={{ width: `${profileScore}%` }} />
               </div>
               <p className="mt-2 text-[11px] text-slate-300 leading-snug">
-                {isComplete ? 'Fully indexed — visible in every scout search.' : 'Complete your profile to rank higher in Talent Calls.'}
+                Complete your profile to rank higher in Talent Calls.
               </p>
             </div>
           </div>
@@ -1278,6 +1260,7 @@ export function AthleteDashboard({ userAccount, athleteProfile }: AthleteDashboa
 
       {/* ── Mobile Bottom Nav: Home · Stats · [+] · Network · Profile ── */}
       <nav
+        aria-label="Mobile primary"
         className="fixed inset-x-0 bottom-0 z-40 md:hidden border-t border-slate-200/70 bg-white/90 backdrop-blur-xl shadow-[0_-8px_24px_-12px_rgba(15,23,42,0.18)]"
         style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
       >
