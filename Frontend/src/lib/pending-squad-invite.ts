@@ -3,13 +3,22 @@ const SQUAD_INVITE_PATH = /^\/join\/squad\/[A-Za-z0-9_-]+$/;
 
 export function getPendingSquadInvitePath() {
   if (typeof window === 'undefined') return null;
-  const path = window.localStorage.getItem(PENDING_SQUAD_INVITE_KEY);
-  return path && SQUAD_INVITE_PATH.test(path) ? path : null;
+  try {
+    const path = window.localStorage.getItem(PENDING_SQUAD_INVITE_KEY);
+    return path && SQUAD_INVITE_PATH.test(path) ? path : null;
+  } catch (error) {
+    console.warn('[squad-invite] Could not read the pending invite from browser storage.', error);
+    return null;
+  }
 }
 
 export function rememberPendingSquadInvitePath(path: string) {
   if (typeof window !== 'undefined' && SQUAD_INVITE_PATH.test(path)) {
-    window.localStorage.setItem(PENDING_SQUAD_INVITE_KEY, path);
+    try {
+      window.localStorage.setItem(PENDING_SQUAD_INVITE_KEY, path);
+    } catch (error) {
+      console.warn('[squad-invite] Could not save the pending invite to browser storage.', error);
+    }
   }
 }
 
@@ -21,6 +30,10 @@ export function rememberPendingSquadInviteFromUrl() {
 
 export function clearPendingSquadInvitePath() {
   if (typeof window !== 'undefined') {
-    window.localStorage.removeItem(PENDING_SQUAD_INVITE_KEY);
+    try {
+      window.localStorage.removeItem(PENDING_SQUAD_INVITE_KEY);
+    } catch (error) {
+      console.warn('[squad-invite] Could not clear the pending invite from browser storage.', error);
+    }
   }
 }

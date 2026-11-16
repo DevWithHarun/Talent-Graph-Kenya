@@ -95,6 +95,15 @@ export class DashboardErrorBoundary extends Component<Props, State> {
             : "An unexpected error occurred on this page. Tap Retry to try again."}
         </p>
 
+        {this.state.errorMessage && (
+          <details className="mb-6 max-w-sm text-left text-xs text-[#94A3B8]">
+            <summary className="cursor-pointer font-semibold">Technical details</summary>
+            <pre className="mt-2 max-h-32 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-[#0F172A] p-3">
+              {this.state.errorMessage}
+            </pre>
+          </details>
+        )}
+
         {/* Actions */}
         <div className="flex flex-col gap-3 w-full max-w-[240px]">
           <button
