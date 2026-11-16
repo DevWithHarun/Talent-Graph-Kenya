@@ -16,14 +16,14 @@ import {
   Grid3X3,
   X,
   Bell,
-  UserCheck,
   Building2,
   Unlock,
   CreditCard,
   GraduationCap,
-  MessageSquare,
-  MessagesSquare,
   MoreHorizontal,
+  Sun,
+  Moon,
+  Inbox,
 } from 'lucide-react';
 import { usePathname, useRouter } from '@/lib/navigation';
 import { cn } from '@/lib/utils';
@@ -51,27 +51,40 @@ const bottomNavItems: (NavItem & { exact?: boolean; isMore?: boolean })[] = [
   { href: '/club-dashboard', label: 'Overview', icon: Home, exact: true },
   { href: '/club-dashboard/athletes', label: 'Squad', icon: Users },
   { href: '/club-dashboard/matches', label: 'Matches', icon: Trophy },
-  { href: '/club-dashboard/requests', label: 'Requests', icon: UserCheck, pendingBadge: true },
+  { href: '/club-dashboard/inbox', label: 'Inbox', icon: Inbox, pendingBadge: true },
   { href: '#', label: 'More', icon: MoreHorizontal, isMore: true },
 ];
 
-const moreNavItems: NavItem[] = [
-  { href: '/club-dashboard/club-profile', label: 'Club Profile', icon: Building2 },
-  { href: '/club-dashboard/coaching-staff', label: 'Coaching Staff', icon: GraduationCap },
-  { href: '/club-dashboard/scouts', label: 'Scouts', icon: UserPlus },
-  { href: '/club-dashboard/live-match', label: 'Live', icon: Radio, badge: 'LIVE' },
-  { href: '/club-dashboard/practices', label: 'Training', icon: Activity },
-  { href: '/club-dashboard/schedule', label: 'Schedule', icon: Calendar },
-  { href: '/club-dashboard/stats', label: 'Stats', icon: BarChart },
-  { href: '/club-dashboard/verification', label: 'Verify', icon: ClipboardCheck },
-  { href: '/club-dashboard/messages', label: 'Messages', icon: MessageSquare },
-  { href: '/club-dashboard/squad-chat', label: 'Squad Chat', icon: MessagesSquare },
-  { href: '/club-dashboard/notifications', label: 'Alerts', icon: Bell },
-  { href: '/club-dashboard/trial-unlocks', label: 'Trial Unlocks', icon: Unlock },
-  { href: '/club-dashboard/billing', label: 'Billing', icon: CreditCard },
-  { href: '/club-dashboard/settings', label: 'Settings', icon: Settings },
+const moreNavGroups: { heading: string; items: NavItem[] }[] = [
+  {
+    heading: 'Club',
+    items: [
+      { href: '/club-dashboard/club-profile', label: 'Club profile', icon: Building2 },
+      { href: '/club-dashboard/coaching-staff', label: 'Coaching staff', icon: GraduationCap },
+      { href: '/club-dashboard/scouts', label: 'Scouts', icon: UserPlus },
+    ],
+  },
+  {
+    heading: 'Play',
+    items: [
+      { href: '/club-dashboard/practices', label: 'Training', icon: Activity },
+      { href: '/club-dashboard/schedule', label: 'Schedule', icon: Calendar },
+      { href: '/club-dashboard/stats', label: 'Stats', icon: BarChart },
+      { href: '/club-dashboard/live-match', label: 'Live match', icon: Radio, badge: 'LIVE' },
+    ],
+  },
+  {
+    heading: 'Admin',
+    items: [
+      { href: '/club-dashboard/verification', label: 'Verify', icon: ClipboardCheck },
+      { href: '/club-dashboard/trial-unlocks', label: 'Trial unlocks', icon: Unlock },
+      { href: '/club-dashboard/billing', label: 'Billing', icon: CreditCard },
+      { href: '/club-dashboard/settings', label: 'Settings', icon: Settings },
+    ],
+  },
 ];
 
+const moreNavItems = moreNavGroups.flatMap(group => group.items);
 const allNavItems = [...bottomNavItems.filter(i => !i.isMore), ...moreNavItems];
 
 export default function ClubDashboardLayout({
@@ -85,6 +98,9 @@ export default function ClubDashboardLayout({
   const { user } = useUser();
   const firestore = useFirestore();
   const [isMoreOpen, setIsMoreOpen] = useState(false);
+  const [isDark, setIsDark] = useState(() => (
+    typeof document !== 'undefined' && document.documentElement.classList.contains('dark')
+  ));
 
   const [pendingCount, setPendingCount] = useState(0);
 
@@ -127,11 +143,23 @@ export default function ClubDashboardLayout({
   };
 
   const isActive = (href: string, exact?: boolean) => {
+    if (href === '/club-dashboard/inbox') {
+      return pathname === href || ['/club-dashboard/requests', '/club-dashboard/messages', '/club-dashboard/squad-chat', '/club-dashboard/notifications']
+        .some(route => pathname === route || pathname.startsWith(`${route}/`));
+    }
     if (exact) return pathname === href;
     return pathname === href || pathname.startsWith(`${href}/`);
   };
 
-  const currentLabel = allNavItems.find(item => isActive(item.href, (item as { exact?: boolean }).exact))?.label || 'Dashboard';
+  const currentLabel = isActive('/club-dashboard/inbox')
+    ? 'Inbox'
+    : allNavItems.find(item => isActive(item.href, (item as { exact?: boolean }).exact))?.label || 'Dashboard';
+
+  const toggleTheme = () => {
+    const nextIsDark = !document.documentElement.classList.contains('dark');
+    document.documentElement.classList.toggle('dark', nextIsDark);
+    setIsDark(nextIsDark);
+  };
 
   const renderBadges = (item: NavItem, active: boolean) => (
     <>
@@ -148,133 +176,72 @@ export default function ClubDashboardLayout({
     </>
   );
 
-  const SidebarNavLinks = () => (
-    <nav className="grid items-start px-2 text-sm font-medium lg:px-3 space-y-0.5">
-      {[...bottomNavItems.filter(i => !i.isMore), ...moreNavItems].map((item) => {
-        const active = isActive(item.href, (item as { exact?: boolean }).exact);
-        return (
-          <Link
-            key={item.href}
-            href={item.href}
-            className={cn(
-              'flex items-center gap-3 rounded-lg px-3 py-2 text-muted-foreground transition-all hover:text-primary hover:bg-muted/60',
-              active && 'bg-primary/10 text-primary font-semibold'
-            )}
-          >
-            <item.icon className={cn('h-4 w-4 shrink-0', active && 'text-primary')} />
-            <span className="flex-1 truncate">{item.label}</span>
-            {renderBadges(item, active)}
-          </Link>
-        );
-      })}
-    </nav>
-  );
-
   return (
-    <div className="grid min-h-screen w-full overflow-x-hidden bg-white md:grid-cols-[220px_1fr] lg:grid-cols-[260px_1fr]">
+    <div className="mx-auto flex min-h-dvh w-full max-w-[980px] flex-col overflow-x-hidden bg-[#F3F6F8] text-[#0B1B2B] dark:bg-[#0A1218] dark:text-slate-100">
 
-      {/* ── Desktop Sidebar ── */}
-      <div className="hidden border-r bg-background md:flex md:flex-col">
-        {/* Sidebar header */}
-        <div className="flex h-14 items-center gap-2.5 border-b px-5 shrink-0">
-          <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary shrink-0">
-            <Zap className="h-4 w-4 text-primary-foreground" />
-          </div>
-          <div className="min-w-0">
-            <p className="text-sm font-black tracking-tight truncate">Talent Graph</p>
-            <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest truncate">Club Admin</p>
-          </div>
+      {/* ── Dashboard Header ── */}
+      <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center gap-2.5 border-b border-[#E3EAEF] bg-white/95 px-4 backdrop-blur dark:border-slate-800 dark:bg-[#0F1A22]/95">
+        <div className="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-[10px] bg-[#0B2A3A] text-[13px] font-extrabold text-white">
+          TG
         </div>
-
-        {/* Nav links */}
-        <div className="flex-1 overflow-auto py-3">
-          <SidebarNavLinks />
+        <h1 className="min-w-0 flex-1 truncate text-base font-extrabold">{currentLabel}</h1>
+        {pendingCount > 0 && (
+          <Link href="/club-dashboard/inbox?tab=requests" className="hidden sm:block">
+            <Badge className="bg-[#E6F7F3] text-[#08806B] hover:bg-[#E6F7F3]">
+              {pendingCount} pending
+            </Badge>
+          </Link>
+        )}
+        <Button
+          variant="ghost"
+          size="icon"
+          className="h-9 w-9 shrink-0 rounded-[10px] border border-[#E3EAEF] dark:border-slate-700"
+          onClick={toggleTheme}
+          aria-label={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
+        >
+          {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+        </Button>
+        <div className="hidden items-center gap-1 sm:flex">
+          <ChatNavButton />
+          <Link href="/club-dashboard/notifications">
+            <Button variant="ghost" size="icon" className="h-9 w-9 rounded-[10px]" aria-label="Alerts">
+              <Bell className="h-4 w-4" />
+            </Button>
+          </Link>
+          <Link href="/club-dashboard/settings">
+            <Button variant="ghost" size="icon" className="h-9 w-9 rounded-[10px]" aria-label="Settings">
+              <Settings className="h-4 w-4" />
+            </Button>
+          </Link>
         </div>
+      </header>
 
-        {/* Sidebar footer */}
-        <div className="border-t p-3 space-y-1 shrink-0">
-          <PushNotificationToggle clubId={clubId} userId={user?.uid} />
-          <SupportDialog />
-          <Button
-            size="sm"
-            variant="ghost"
-            className="w-full justify-start text-muted-foreground hover:text-destructive gap-2 h-9"
-            onClick={handleSignOut}
-          >
-            <LogOut className="h-4 w-4" />
-            Sign out
-          </Button>
-        </div>
-      </div>
-
-      {/* ── Main Content Column ── */}
-      <div className="flex flex-col min-h-screen overflow-x-hidden min-w-0">
-
-        {/* ── Mobile Top Header ── */}
-        <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b bg-background/95 backdrop-blur px-4 md:hidden">
-          <div className="flex items-center gap-2 flex-1 min-w-0">
-            <Zap className="h-5 w-5 text-primary shrink-0" />
-            <h1 className="text-base font-black uppercase tracking-tight truncate">{currentLabel}</h1>
-          </div>
-
-          <Button variant="ghost" size="icon" className="h-10 w-10 shrink-0" onClick={() => setIsMoreOpen(true)}>
-            <Grid3X3 className="h-5 w-5" />
-            <span className="sr-only">More menu</span>
-          </Button>
-        </header>
-
-        {/* ── Desktop Content Topbar ── */}
-        <header className="hidden md:flex sticky top-0 z-20 h-13 min-h-[52px] items-center justify-between border-b bg-background/95 backdrop-blur-sm px-6 shrink-0">
-          <div className="flex items-center gap-2.5">
-            <h1 className="text-sm font-black uppercase tracking-wider text-foreground">{currentLabel}</h1>
-            {pendingCount > 0 && pathname !== '/club-dashboard/requests' && (
-              <Link href="/club-dashboard/requests">
-                <Badge className="bg-primary/15 text-primary border border-primary/30 font-black text-[9px] px-2 h-5 hover:bg-primary/25 transition-colors cursor-pointer">
-                  {pendingCount} pending
-                </Badge>
-              </Link>
-            )}
-          </div>
-          <div className="flex items-center gap-1.5">
-            <ChatNavButton />
-            <Link href="/club-dashboard/notifications">
-              <Button variant="ghost" size="icon" className="h-8 w-8 relative">
-                <Bell className="h-4 w-4" />
-              </Button>
-            </Link>
-            <Link href="/club-dashboard/settings">
-              <Button variant="ghost" size="icon" className="h-8 w-8">
-                <Settings className="h-4 w-4" />
-              </Button>
-            </Link>
-          </div>
-        </header>
-
-        {/* Page Content */}
-        <main className="flex flex-1 flex-col gap-4 overflow-x-hidden bg-white p-4 pb-24 md:p-6 md:pb-6 lg:gap-6 lg:p-8">
-          <div className="w-full max-w-7xl mx-auto">
+      {/* Page Content */}
+      <main className="flex flex-1 flex-col gap-4 overflow-x-hidden px-4 pb-24 pt-4 sm:px-5 sm:pt-5">
+          <div className="mx-auto w-full max-w-[948px]">
             <PushNotificationPrompt clubId={clubId} userId={user?.uid} />
             <DashboardErrorBoundary>
               {children}
             </DashboardErrorBoundary>
           </div>
-        </main>
+      </main>
 
-        {/* ── Mobile Bottom Navigation ── */}
-        <nav className="fixed bottom-0 left-0 right-0 z-40 flex md:hidden h-16 items-stretch border-t bg-background/95 backdrop-blur shadow-[0_-1px_12px_rgba(0,0,0,0.08)] bottom-nav-safe tab-bar">
+      {/* ── Primary Navigation ── */}
+      <nav aria-label="Primary" className="fixed bottom-0 left-1/2 z-40 flex h-16 w-full max-w-[980px] -translate-x-1/2 items-stretch border-t border-[#E3EAEF] bg-white/95 px-1 pb-[env(safe-area-inset-bottom)] shadow-[0_-1px_12px_rgba(0,0,0,0.08)] backdrop-blur dark:border-slate-800 dark:bg-[#0F1A22]/95">
           {bottomNavItems.map((item) => {
             if (item.isMore) {
               return (
                 <button
                   key="more"
                   onClick={() => setIsMoreOpen(true)}
+                  aria-expanded={isMoreOpen}
                   className={cn(
-                    'flex flex-1 flex-col items-center justify-center gap-1 text-muted-foreground transition-colors py-2',
-                    isMoreOpen && 'text-primary'
+                    'relative flex flex-1 flex-col items-center justify-center gap-1 py-2 text-[#5B6B7A] transition-colors dark:text-slate-400',
+                    isMoreOpen && 'text-[#08806B] dark:text-emerald-300'
                   )}
                 >
                   <Grid3X3 className="h-[22px] w-[22px]" />
-                  <span className="text-[10px] font-bold uppercase tracking-wide leading-tight">More</span>
+                  <span className="text-[10px] font-bold leading-tight">More</span>
                 </button>
               );
             }
@@ -283,65 +250,74 @@ export default function ClubDashboardLayout({
               <Link
                 key={item.href}
                 href={item.href}
+                aria-current={active ? 'page' : undefined}
                 className={cn(
-                  'flex flex-1 flex-col items-center justify-center gap-1 py-2 transition-colors relative',
-                  active ? 'text-primary' : 'text-muted-foreground'
+                  'relative flex flex-1 flex-col items-center justify-center gap-1 py-2 transition-colors',
+                  active ? 'text-[#08806B] dark:text-emerald-300' : 'text-[#5B6B7A] dark:text-slate-400'
                 )}
               >
                 {active && (
-                  <span className="absolute top-0 left-1/2 -translate-x-1/2 w-8 h-0.5 bg-primary rounded-full active-indicator" />
+                  <span className="absolute left-1/2 top-0 h-[3px] w-8 -translate-x-1/2 rounded-full bg-[#00B38F]" />
                 )}
                 <span className="relative">
                   <item.icon className={cn('h-[22px] w-[22px] transition-transform', active && 'scale-110')} />
                   {item.pendingBadge && pendingCount > 0 && (
-                    <span className="absolute -top-1.5 -right-2.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[9px] font-black text-primary-foreground leading-none">
+                    <span className="absolute -right-2.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-600 px-1 text-[9px] font-black leading-none text-white">
                       {pendingCount > 9 ? '9+' : pendingCount}
                     </span>
                   )}
                 </span>
-                <span className={cn('text-[10px] font-bold uppercase tracking-wide leading-tight', active && 'font-black')}>
+                <span className={cn('text-[10px] font-bold leading-tight', active && 'font-extrabold')}>
                   {item.label}
                 </span>
               </Link>
             );
           })}
-        </nav>
+      </nav>
 
-        {/* ── More Bottom Sheet (mobile) ── */}
+      {/* ── More Bottom Sheet ── */}
         {isMoreOpen && (
-          <div className="fixed inset-0 z-[60] md:hidden">
-            <div className="absolute inset-0 bg-black/60" onClick={() => setIsMoreOpen(false)} />
-            <div className="absolute bottom-0 left-0 right-0 max-h-[80vh] bg-background border-t rounded-t-2xl overflow-auto safe-bottom">
+          <div className="fixed inset-0 z-[60]">
+            <button type="button" className="absolute inset-0 bg-black/55" onClick={() => setIsMoreOpen(false)} aria-label="Close More menu" />
+            <div className="absolute bottom-0 left-1/2 max-h-[85dvh] w-full max-w-[980px] -translate-x-1/2 overflow-auto rounded-t-[24px] border-t border-[#E3EAEF] bg-white px-4 pb-[calc(1.5rem+env(safe-area-inset-bottom))] pt-4 dark:border-slate-800 dark:bg-[#111C25]">
               <div className="flex items-center justify-between p-4 border-b">
-                <h2 className="text-base font-black uppercase tracking-tight flex items-center gap-2">
-                  <Zap className="h-4 w-4 text-primary" />
-                  Club Admin
+                <h2 className="flex items-center gap-2 text-base font-extrabold tracking-tight">
+                  <Zap className="h-4 w-4 text-[#00B38F]" />
+                  More
                 </h2>
-                <Button variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground" onClick={() => setIsMoreOpen(false)}>
+                <Button variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground" onClick={() => setIsMoreOpen(false)} aria-label="Close More menu">
                   <X className="h-5 w-5" />
                 </Button>
               </div>
-              <nav className="p-2 space-y-1">
-                {moreNavItems.map((item) => {
-                  const active = isActive(item.href);
-                  return (
-                    <Link
-                      key={item.href}
-                      href={item.href}
-                      onClick={() => setIsMoreOpen(false)}
-                      className={cn(
-                        'flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-bold transition-colors',
-                        active ? 'bg-primary/10 text-primary' : 'text-muted-foreground hover:bg-muted hover:text-primary active:scale-[0.98]'
-                      )}
-                    >
-                      <item.icon className="h-5 w-5 shrink-0" />
-                      <span className="flex-1">{item.label}</span>
-                      {renderBadges(item, active)}
-                    </Link>
-                  );
-                })}
+              <nav aria-label="More destinations" className="space-y-4 py-3">
+                {moreNavGroups.map((group) => (
+                  <div key={group.heading}>
+                    <h3 className="px-2 pb-1 text-[11px] font-extrabold uppercase tracking-[0.08em] text-[#5B6B7A] dark:text-slate-400">{group.heading}</h3>
+                    <div className="space-y-0.5">
+                      {group.items.map((item) => {
+                        const active = isActive(item.href);
+                        return (
+                          <Link
+                            key={item.href}
+                            href={item.href}
+                            onClick={() => setIsMoreOpen(false)}
+                            aria-current={active ? 'page' : undefined}
+                            className={cn(
+                              'flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00B38F]',
+                              active ? 'bg-[#E6F7F3] text-[#08806B] dark:bg-emerald-950/40 dark:text-emerald-300' : 'text-[#0B1B2B] hover:bg-[#F3F6F8] dark:text-slate-200 dark:hover:bg-slate-800/60'
+                            )}
+                          >
+                            <item.icon className="h-5 w-5 shrink-0" />
+                            <span className="flex-1">{item.label}</span>
+                            {renderBadges(item, active)}
+                          </Link>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
               </nav>
-              <div className="p-4 border-t space-y-2">
+              <div className="space-y-2 border-t p-3">
                 <PushNotificationToggle clubId={clubId} userId={user?.uid} />
                 <SupportDialog />
                 <Button
@@ -356,7 +332,6 @@ export default function ClubDashboardLayout({
             </div>
           </div>
         )}
-      </div>
     </div>
   );
 }

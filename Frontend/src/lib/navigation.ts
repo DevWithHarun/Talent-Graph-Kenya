@@ -25,7 +25,12 @@ export function usePathname() {
 
 /** Returns a live URLSearchParams object backed by window.location.search */
 export function useSearchParams() {
-  return new URLSearchParams(window.location.search);
+  const [location] = useLocation();
+
+  return useMemo(
+    () => new URLSearchParams(typeof window === 'undefined' ? '' : window.location.search),
+    [location]
+  );
 }
 
 export function useParams<T extends Record<string, string>>() {

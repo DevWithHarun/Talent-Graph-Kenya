@@ -93,7 +93,7 @@ export default function CoachDashboardLayout({ children }: { children: React.Rea
       } else if (userAccount.role === 'athlete') {
         router.push('/');
       } else if (userAccount.role === 'club') {
-        router.push('/club-dashboard/athletes');
+        router.push('/club-dashboard');
       }
     }
   }, [user, isUserLoading, userAccount, router]);

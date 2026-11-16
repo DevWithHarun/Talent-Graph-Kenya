@@ -54,8 +54,10 @@ export default function ClubSettingsPage() {
     const { data: club } = useDoc<ClubProfile>(clubRef);
 
     useEffect(() => {
-        if (club?.logoUrl) setLogoPreview(club.logoUrl);
-    }, [club]);
+        if (club?.logoUrl && club.logoUrl !== logoPreview) {
+            setLogoPreview(club.logoUrl);
+        }
+    }, [club?.logoUrl, logoPreview]);
 
     const [settings, setSettings] = useState<ClubSettings>({
         seasons: [],
@@ -67,10 +69,10 @@ export default function ClubSettingsPage() {
     });
 
     useEffect(() => {
-        if (club?.settings) {
+        if (club?.settings && JSON.stringify(club.settings) !== JSON.stringify(settings)) {
             setSettings(club.settings);
         }
-    }, [club]);
+    }, [club?.settings, settings]);
 
     const [newSeason, setNewSeason] = useState('');
     const [newComp, setNewComp] = useState('');

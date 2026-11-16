@@ -368,12 +368,13 @@ export interface ClubMember {
   userId: string;
   clubId: string;
   clubName?: string;
-  role: 'admin' | 'scout' | 'coach' | 'analyst' | 'assistant_coach' | 'gk_coach';
+  role: 'admin' | 'scout' | 'coach' | 'analyst' | 'assistant_coach' | 'gk_coach' | 'athlete';
   status: 'pending' | 'active' | 'club_invited' | 'rejected';
   joinedAt: string;
   invitedAt?: string;
   displayName?: string;
   photoUrl?: string;
+  team?: string;
 }
 
 export interface MatchLineupPlayer {

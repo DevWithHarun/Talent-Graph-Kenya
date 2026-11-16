@@ -23,6 +23,7 @@ import { doc, getDoc } from 'firebase/firestore';
 import { UserAccount } from '@/lib/types';
 import { setDocumentNonBlocking } from '@/firebase/non-blocking-updates';
 import { trackEvent } from '@/lib/analytics';
+import { getPendingSquadInvitePath, rememberPendingSquadInviteFromUrl } from '@/lib/pending-squad-invite';
 
 
 const formSchema = z.object({
@@ -76,12 +77,26 @@ export default function LoginPage() {
   });
 
   useEffect(() => {
+    rememberPendingSquadInviteFromUrl();
     if (!isUserLoading && user) {
       if (user.emailVerified) {
+        const pendingInvitePath = getPendingSquadInvitePath();
+        if (pendingInvitePath) {
+          router.push(pendingInvitePath);
+          return;
+        }
         const userDocRef = doc(firestore, "users", user.uid);
         getDoc(userDocRef).then((snap) => {
           const data = snap.data() as UserAccount | undefined;
-          router.push(data?.role === 'coach' ? '/coach-dashboard' : data?.role === 'scout' ? '/scout-dashboard' : '/feed');
+          router.push(data?.role === 'club'
+            ? '/club-dashboard'
+            : data?.role === 'coach'
+            ? '/coach-dashboard'
+            : data?.role === 'scout'
+            ? '/scout-dashboard'
+            : data?.role === 'athlete'
+            ? '/'
+            : '/feed');
         }).catch(() => {
           router.push('/feed');
         });

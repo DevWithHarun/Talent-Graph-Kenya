@@ -5,7 +5,7 @@ import { collection, query, orderBy, limit, where, deleteDoc, doc } from 'fireba
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Loader2, Bell, MessageSquare, ShieldCheck, Zap, Trash2, BellOff } from 'lucide-react';
+import { Loader2, Bell, MessageSquare, ShieldCheck, Zap, Trash2, BellOff, Megaphone } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
 import type { ClubMember, NotificationHistoryItem } from '@/lib/types';
 import { cn } from '@/lib/utils';
@@ -28,6 +28,11 @@ const TAG_META: Record<string, { icon: React.ReactNode; label: string; color: st
     icon: <ShieldCheck className="w-3.5 h-3.5" />,
     label: 'Verified',
     color: 'bg-purple-500/10 text-purple-600 border-purple-200',
+  },
+  'club-announcement': {
+    icon: <Megaphone className="w-3.5 h-3.5" />,
+    label: 'Announcement',
+    color: 'bg-emerald-500/10 text-emerald-700 border-emerald-200',
   },
 };
 
@@ -91,7 +96,7 @@ function NotifCard({
   );
 }
 
-export default function NotificationsPage() {
+export default function NotificationsPage({ embedded = false }: { embedded?: boolean } = {}) {
   const { user } = useUser();
   const firestore = useFirestore();
   const { toast } = useToast();
@@ -145,7 +150,7 @@ export default function NotificationsPage() {
 
   return (
     <div className="space-y-5">
-      <div className="flex items-start justify-between gap-3">
+      {!embedded && <div className="flex items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-black tracking-tight uppercase">Alerts</h1>
           <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest">
@@ -153,7 +158,7 @@ export default function NotificationsPage() {
           </p>
         </div>
         <PushNotificationToggle clubId={clubId} userId={user?.uid} />
-      </div>
+      </div>}
 
       {/* Summary chips */}
       <div className="flex flex-wrap gap-2">

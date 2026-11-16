@@ -3,9 +3,8 @@
 import { useUser, useFirestore, useCollection, useMemoFirebase, useDoc } from '@/firebase';
 import { collection, query, where, doc } from 'firebase/firestore';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
-import { Loader2, ShieldCheck, Clock, Trophy, Target, BookOpen, TrendingUp, CheckCircle2, AlertTriangle, ShieldAlert, Plus, Minus, PencilLine, Trash2, Send } from 'lucide-react';
+import { Link } from 'wouter';
+import { Loader2, ShieldCheck, Clock, Trophy, Target, BookOpen, TrendingUp, CheckCircle2, AlertTriangle, ShieldAlert, Users, CalendarDays, ArrowRight, UserPlus, Activity, Megaphone } from 'lucide-react';
 import type { ClubMember, ScoutConnection, AthleteProfile, ClubProfile, ClubMatch } from '@/lib/types';
 import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar';
 import React, { useState } from 'react';
@@ -15,24 +14,42 @@ import { Badge } from '@/components/ui/badge';
 import { PerformanceAlerts } from '@/components/club/performance-alerts';
 import { SquadAnalytics } from '@/components/club/squad-analytics';
 import { RecruitmentPipeline } from '@/components/club/recruitment-pipeline';
-import { useToast } from '@/hooks/use-toast';
 import { extractCSI, safeRenderNumber } from '@/lib/utils';
+import { SquadPlayerInviteDialog } from '@/components/club/squad-player-invite-dialog';
+import { WeeklyAvailabilityDialog, type ReadinessGroup } from '@/components/club/weekly-availability-dialog';
+
+function getReadinessGroup(athlete: AthleteProfile): ReadinessGroup {
+  const readiness = Math.max(
+    0,
+    Math.min(
+      100,
+      Math.round(
+        ((athlete.readinessTier === 'Elite' || athlete.readinessTier === 'Pro') ? 90 : athlete.readinessTier === 'Advanced' ? 80 : athlete.readinessTier === 'Semi-Pro' ? 70 : athlete.readinessTier === 'Developing' ? 55 : 45) -
+          Math.min(athlete.riskIndex || 0, 40) +
+          (athlete.isVerified ? 10 : 0)
+      )
+    )
+  );
+  return readiness >= 80 ? 'available' : readiness >= 65 ? 'doubtful' : readiness >= 45 ? 'injured' : 'suspended';
+}
+
+function getCurrentWeekStart() {
+  const today = new Date();
+  const monday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - ((today.getDay() + 6) % 7));
+  const month = String(monday.getMonth() + 1).padStart(2, '0');
+  const day = String(monday.getDate()).padStart(2, '0');
+  return `${monday.getFullYear()}-${month}-${day}`;
+}
 
 export default function ClubOverviewPage() {
   const { user } = useUser();
   const firestore = useFirestore();
-  const { toast } = useToast();
   const [posFilter, setPosFilter] = useState('all');
   const [tierFilter, setTierFilter] = useState('all');
-  const [editingStatus, setEditingStatus] = useState<'available' | 'doubtful' | 'injured' | 'suspended' | null>(null);
-  const [draftReadinessValue, setDraftReadinessValue] = useState<number>(0);
-  const [manualReadinessCounts, setManualReadinessCounts] = useState<Record<'available' | 'doubtful' | 'injured' | 'suspended', number>>({
-    available: 0,
-    doubtful: 0,
-    injured: 0,
-    suspended: 0,
-  });
-  const [publishedReadinessCounts, setPublishedReadinessCounts] = useState<Record<'available' | 'doubtful' | 'injured' | 'suspended', number> | null>(null);
+  const [teamFilter, setTeamFilter] = useState('all');
+  const [editingStatus, setEditingStatus] = useState<ReadinessGroup | null>(null);
+  const [inviteDialogOpen, setInviteDialogOpen] = useState(false);
+  const [weekStart] = useState(getCurrentWeekStart);
 
   const clubMemberQuery = useMemoFirebase(() => (
     firestore && user ? query(collection(firestore, 'club_members'), where('userId', '==', user.uid)) : null
@@ -73,6 +90,25 @@ export default function ClubOverviewPage() {
   ), [firestore, clubId]);
   const { data: matches } = useCollection<ClubMatch>(matchesQuery);
 
+  const teamOptions = React.useMemo(
+    () => [...new Set((athletes ?? []).map(athlete => athlete.team?.trim()).filter((team): team is string => !!team))].sort(),
+    [athletes]
+  );
+  const filteredAthletes = React.useMemo(() => (
+    (athletes ?? []).filter(athlete => {
+      const matchesPosition = posFilter === 'all' || athlete.position?.toLowerCase() === posFilter.toLowerCase();
+      const matchesTier = tierFilter === 'all' || athlete.readinessTier?.toLowerCase() === tierFilter.toLowerCase();
+      const matchesTeam = teamFilter === 'all' || athlete.team?.trim() === teamFilter;
+      return matchesPosition && matchesTier && matchesTeam;
+    })
+  ), [athletes, posFilter, tierFilter, teamFilter]);
+
+  const upcomingMatch = React.useMemo(() => (
+    (matches ?? [])
+      .filter(match => !match.result && Number.isFinite(new Date(match.date).getTime()) && new Date(match.date).getTime() >= Date.now())
+      .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime())[0] ?? null
+  ), [matches]);
+
   const seasonStats = React.useMemo(() => {
     if (!matches || matches.length === 0) return null;
     const played = matches.filter(m => m.result).length;
@@ -95,11 +131,11 @@ export default function ClubOverviewPage() {
   }, [matches]);
 
   const leaderboards = React.useMemo(() => {
-    if (!athletes || athletes.length === 0) return { topScorer: null, topAssister: null, mostBooked: null };
+    if (filteredAthletes.length === 0) return { topScorer: null, topAssister: null, mostBooked: null };
     let topScorer: { name: string; value: number; photo?: string; position?: string } | null = null;
     let topAssister: { name: string; value: number; photo?: string; position?: string } | null = null;
     let mostBooked: { name: string; value: number; photo?: string; position?: string } | null = null;
-    athletes.forEach(a => {
+    filteredAthletes.forEach(a => {
       const goals = (a.matchHistory || []).reduce((s, m) => s + (m.goals || 0), 0);
       const assists = (a.matchHistory || []).reduce((s, m) => s + (m.assists || 0), 0);
       const bookings = (a.matchHistory || []).reduce((s, m) => s + (m.yellowCards || 0) + (m.redCards || 0), 0);
@@ -109,103 +145,81 @@ export default function ClubOverviewPage() {
       if (!mostBooked || bookings > mostBooked.value) mostBooked = { name, value: bookings, photo: a.photoUrl, position: a.position };
     });
     return { topScorer, topAssister, mostBooked };
-  }, [athletes]);
+  }, [filteredAthletes]);
 
   const stats = React.useMemo(() => {
     if (!athletes) return { count: 0, avgAge: 0, avgCSI: 0, verified: 0, pending: 0 };
-    const filtered = athletes.filter(a => {
-      const matchesPos = posFilter === 'all' || a.position?.toLowerCase() === posFilter.toLowerCase();
-      const matchesTier = tierFilter === 'all' || a.readinessTier?.toLowerCase() === tierFilter.toLowerCase();
-      return matchesPos && matchesTier;
-    });
-    const totalCSI = filtered.reduce((acc, a) => acc + extractCSI(a.compositeScoutingIndex), 0);
-    const totalAge = filtered.reduce((acc, a) => acc + (a.age || 0), 0);
+    const totalCSI = filteredAthletes.reduce((acc, a) => acc + extractCSI(a.compositeScoutingIndex), 0);
+    const totalAge = filteredAthletes.reduce((acc, a) => acc + (a.age || 0), 0);
     return {
-      count: filtered.length,
-      avgAge: filtered.length > 0 ? (totalAge / filtered.length).toFixed(1) : 0,
-      avgCSI: filtered.length > 0 ? Math.round(totalCSI / filtered.length) : 0,
-      verified: filtered.filter(a => a.isVerified).length,
-      pending: filtered.filter(a => !a.isVerified).length,
+      count: filteredAthletes.length,
+      avgAge: filteredAthletes.length > 0 ? (totalAge / filteredAthletes.length).toFixed(1) : 0,
+      avgCSI: filteredAthletes.length > 0 ? Math.round(totalCSI / filteredAthletes.length) : 0,
+      verified: filteredAthletes.filter(a => a.isVerified).length,
+      pending: filteredAthletes.filter(a => !a.isVerified).length,
     };
-  }, [athletes, posFilter, tierFilter]);
+  }, [athletes, filteredAthletes]);
+  const squadCount = athletes?.length ?? 0;
 
   const readinessCounts = React.useMemo(() => {
     if (!athletes) return { available: 0, doubtful: 0, injured: 0, suspended: 0 };
-    const filtered = athletes.filter(a => {
-      const matchesPos = posFilter === 'all' || a.position?.toLowerCase() === posFilter.toLowerCase();
-      const matchesTier = tierFilter === 'all' || a.readinessTier?.toLowerCase() === tierFilter.toLowerCase();
-      return matchesPos && matchesTier;
-    });
-    const getStatus = (a: AthleteProfile): 'available' | 'doubtful' | 'injured' | 'suspended' => {
-      const readiness = Math.max(
-        0,
-        Math.min(
-          100,
-          Math.round(
-            ((a.readinessTier === 'Elite' || a.readinessTier === 'Pro') ? 90 : a.readinessTier === 'Advanced' ? 80 : a.readinessTier === 'Semi-Pro' ? 70 : a.readinessTier === 'Developing' ? 55 : 45) -
-              Math.min(a.riskIndex || 0, 40) +
-              (a.isVerified ? 10 : 0)
-          )
-        )
-      );
-      return readiness >= 80 ? 'available' : readiness >= 65 ? 'doubtful' : readiness >= 45 ? 'injured' : 'suspended';
-    };
-    return filtered.reduce(
+    return filteredAthletes.reduce(
       (acc, athlete) => {
-        acc[getStatus(athlete)] += 1;
+        acc[getReadinessGroup(athlete)] += 1;
         return acc;
       },
       { available: 0, doubtful: 0, injured: 0, suspended: 0 }
     );
-  }, [athletes, posFilter, tierFilter]);
+  }, [athletes, filteredAthletes]);
 
   const isClubAdmin = React.useMemo(() => {
     return clubMemberships?.some(m => m.role === 'admin') ?? false;
   }, [clubMemberships]);
 
-  const displayReadinessCounts = React.useMemo(() => ({
-    available: Math.max(0, (readinessCounts.available || 0) + (manualReadinessCounts.available || 0)),
-    doubtful: Math.max(0, (readinessCounts.doubtful || 0) + (manualReadinessCounts.doubtful || 0)),
-    injured: Math.max(0, (readinessCounts.injured || 0) + (manualReadinessCounts.injured || 0)),
-    suspended: Math.max(0, (readinessCounts.suspended || 0) + (manualReadinessCounts.suspended || 0)),
-  }), [readinessCounts, manualReadinessCounts]);
+  const openReadinessEditor = (status: ReadinessGroup) => setEditingStatus(status);
 
-  const openReadinessEditor = (status: 'available' | 'doubtful' | 'injured' | 'suspended') => {
-    setEditingStatus(status);
-    setDraftReadinessValue(displayReadinessCounts[status]);
-  };
-
-  const updateManualCount = (status: 'available' | 'doubtful' | 'injured' | 'suspended', delta: number) => {
-    setManualReadinessCounts(prev => ({
-      ...prev,
-      [status]: Math.max(0, (prev[status] || 0) + delta),
-    }));
-  };
-
-  const setManualCount = (status: 'available' | 'doubtful' | 'injured' | 'suspended', value: number) => {
-    setManualReadinessCounts(prev => ({
-      ...prev,
-      [status]: Math.max(0, value),
-    }));
-  };
-
-  const removeManualCount = (status: 'available' | 'doubtful' | 'injured' | 'suspended') => {
-    setManualReadinessCounts(prev => ({
-      ...prev,
-      [status]: 0,
-    }));
-    setEditingStatus(null);
-  };
-
-  const publishReadinessCounts = () => {
-    if (!editingStatus) return;
-    setPublishedReadinessCounts({ ...displayReadinessCounts });
-    setEditingStatus(null);
-    toast({
-      title: 'Readiness board published',
-      description: 'The updated availability numbers are now visible to the club team.',
-    });
-  };
+  const positionSnapshot = [
+    { label: 'GK', matches: (position: string) => /goal|keeper|\bgk\b/.test(position) },
+    { label: 'DEF', matches: (position: string) => /defen|back|\bcb\b|\blb\b|\brb\b/.test(position) },
+    { label: 'MID', matches: (position: string) => /mid|\bcm\b|\bdm\b|\bam\b/.test(position) },
+    { label: 'WNG', matches: (position: string) => /wing|wide|\brw\b|\blw\b/.test(position) },
+    { label: 'FWD', matches: (position: string) => /forward|striker|attack/.test(position) },
+  ].map(group => ({
+    label: group.label,
+    count: filteredAthletes.filter(athlete => group.matches((athlete.position || '').toLowerCase())).length,
+  }));
+  const ageProfile = [
+    { label: 'U18', matches: (age: number) => age > 0 && age < 18 },
+    { label: '18–21', matches: (age: number) => age >= 18 && age <= 21 },
+    { label: '22–25', matches: (age: number) => age >= 22 && age <= 25 },
+    { label: '26–29', matches: (age: number) => age >= 26 && age <= 29 },
+    { label: '30+', matches: (age: number) => age >= 30 },
+  ].map(group => ({
+    label: group.label,
+    count: filteredAthletes.filter(athlete => group.matches(athlete.age || 0)).length,
+  }));
+  const maxAgeCount = Math.max(1, ...ageProfile.map(group => group.count));
+  const topCsiPlayers = [...filteredAthletes]
+    .sort((a, b) => extractCSI(b.compositeScoutingIndex) - extractCSI(a.compositeScoutingIndex))
+    .slice(0, 3);
+  const nextStep = !athletes?.length
+    ? { label: 'Add your first player', href: '/club-dashboard/requests', icon: UserPlus }
+    : !upcomingMatch
+    ? { label: 'Schedule your next match', href: '/club-dashboard/matches', icon: CalendarDays }
+    : stats.pending > 0
+    ? { label: 'Review unverified players', href: '/club-dashboard/verification', icon: ShieldCheck }
+    : { label: 'Open your squad', href: '/club-dashboard/athletes', icon: Users };
+  const readinessPercent = stats.count ? Math.round((readinessCounts.available / stats.count) * 100) : 0;
+  const freshnessPercent = stats.count
+    ? Math.round((filteredAthletes.filter(athlete => {
+        const updatedAt = new Date(athlete.updatedAt).getTime();
+        const age = Date.now() - updatedAt;
+        return Number.isFinite(updatedAt) && age >= 0 && age <= 30 * 24 * 60 * 60 * 1000;
+      }).length / stats.count) * 100)
+    : 0;
+  const upcomingMatchDate = upcomingMatch
+    ? new Date(upcomingMatch.date).toLocaleString(undefined, { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })
+    : null;
 
   if (isMembershipLoading || isConnectionsLoading || isDirectMembersLoading || (athleteIds.length > 0 && isAthletesLoading)) {
     return <div className="flex h-64 items-center justify-center"><Loader2 className="animate-spin text-primary" /></div>;
@@ -213,27 +227,48 @@ export default function ClubOverviewPage() {
 
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col gap-3">
-        <div className="flex items-center gap-4">
-          {clubProfile?.logoUrl && (
-            <Avatar className="h-14 w-14 rounded-xl shrink-0 border shadow-sm">
-              <AvatarImage src={clubProfile.logoUrl} alt={clubProfile.clubName} className="object-cover rounded-xl" />
-              <AvatarFallback className="rounded-xl bg-primary/10 font-black text-primary text-lg uppercase">
-                {clubProfile.clubName?.[0] ?? 'C'}
+      <div className="space-y-4">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+          <div className="flex items-center gap-3">
+            <Avatar className="h-11 w-11 rounded-xl border border-[#E3EAEF] shadow-sm">
+              <AvatarImage src={clubProfile?.logoUrl} alt={clubProfile?.clubName || 'Club'} className="rounded-xl object-cover" />
+              <AvatarFallback className="rounded-xl bg-[#0B2A3A] text-sm font-extrabold text-white">
+                {clubProfile?.clubName?.[0] ?? 'C'}
               </AvatarFallback>
             </Avatar>
-          )}
-          <div>
-            <h1 className="text-2xl font-black tracking-tight uppercase">Squad Command</h1>
-            <p className="text-muted-foreground font-bold uppercase text-[10px] tracking-widest">
-              {clubProfile?.clubName || 'Organization'}{clubProfile?.location ? ` • ${clubProfile.location}` : ''}
-            </p>
+            <div>
+              <p className="text-xs font-semibold text-[#5B6B7A] dark:text-slate-400">Club overview</p>
+              <h2 className="text-lg font-extrabold tracking-tight text-[#0B1B2B] dark:text-slate-100">
+                {clubProfile?.clubName || 'Your club'}
+              </h2>
+            </div>
+          </div>
+          <div className="flex max-w-full gap-2 overflow-x-auto pb-1" role="group" aria-label="Filter dashboard by team">
+            <button
+              type="button"
+              onClick={() => setTeamFilter('all')}
+              aria-pressed={teamFilter === 'all'}
+              className={`shrink-0 rounded-full border px-3 py-1.5 text-xs font-bold transition ${teamFilter === 'all' ? 'border-[#0B2A3A] bg-[#0B2A3A] text-white' : 'border-[#E3EAEF] bg-white text-[#5B6B7A] hover:bg-slate-50 dark:border-slate-700 dark:bg-[#111C25] dark:text-slate-300'}`}
+            >
+              All teams
+            </button>
+            {teamOptions.map(team => (
+              <button
+                type="button"
+                key={team}
+                onClick={() => setTeamFilter(team)}
+                aria-pressed={teamFilter === team}
+                className={`shrink-0 rounded-full border px-3 py-1.5 text-xs font-bold transition ${teamFilter === team ? 'border-[#0B2A3A] bg-[#0B2A3A] text-white' : 'border-[#E3EAEF] bg-white text-[#5B6B7A] hover:bg-slate-50 dark:border-slate-700 dark:bg-[#111C25] dark:text-slate-300'}`}
+              >
+                {team}
+              </button>
+            ))}
           </div>
         </div>
+
         <div className="flex flex-wrap gap-2">
           <Select value={posFilter} onValueChange={setPosFilter}>
-            <SelectTrigger className="h-10 min-h-[44px] flex-1 min-w-[130px] bg-background text-xs font-bold">
+            <SelectTrigger className="h-9 min-h-[40px] w-[calc(50%-0.25rem)] min-w-[140px] flex-1 rounded-xl border-[#E3EAEF] bg-white text-xs font-bold dark:border-slate-700 dark:bg-[#111C25]">
               <SelectValue placeholder="Position" />
             </SelectTrigger>
             <SelectContent>
@@ -245,7 +280,7 @@ export default function ClubOverviewPage() {
             </SelectContent>
           </Select>
           <Select value={tierFilter} onValueChange={setTierFilter}>
-            <SelectTrigger className="h-10 min-h-[44px] flex-1 min-w-[130px] bg-background text-xs font-bold">
+            <SelectTrigger className="h-9 min-h-[40px] w-[calc(50%-0.25rem)] min-w-[140px] flex-1 rounded-xl border-[#E3EAEF] bg-white text-xs font-bold dark:border-slate-700 dark:bg-[#111C25]">
               <SelectValue placeholder="Tier" />
             </SelectTrigger>
             <SelectContent>
@@ -256,168 +291,264 @@ export default function ClubOverviewPage() {
             </SelectContent>
           </Select>
         </div>
-      </div>
 
-      {/* Stats grid - 2 cols on mobile, 5 on desktop */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-        <Card className="bg-neutral-900 text-white border-none shadow-xl col-span-2 sm:col-span-1">
-          <CardHeader className="p-4 pb-1 space-y-0">
-            <CardTitle className="text-[10px] font-black uppercase tracking-widest text-neutral-400">Total Players</CardTitle>
-          </CardHeader>
-          <CardContent className="p-4 pt-0">
-            <div className="text-4xl font-black">{stats.count}</div>
-            <p className="text-[9px] font-bold text-primary mt-1 tracking-widest uppercase">Squad Density</p>
-          </CardContent>
-        </Card>
-        <Card className="border-none shadow-sm bg-background">
-          <CardHeader className="p-4 pb-1 space-y-0">
-            <CardTitle className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">Avg. Age</CardTitle>
-          </CardHeader>
-          <CardContent className="p-4 pt-0">
-            <div className="text-3xl font-black">{stats.avgAge}</div>
-            <p className="text-[9px] font-bold text-muted-foreground mt-1 uppercase tracking-widest">Years</p>
-          </CardContent>
-        </Card>
-        <Card className="border-none shadow-sm bg-background">
-          <CardHeader className="p-4 pb-1 space-y-0">
-            <CardTitle className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">Avg. CSI</CardTitle>
-          </CardHeader>
-          <CardContent className="p-4 pt-0">
-            <div className="text-3xl font-black text-primary">{stats.avgCSI}</div>
-            <p className="text-[9px] font-bold text-muted-foreground mt-1 uppercase tracking-widest">Rating</p>
-          </CardContent>
-        </Card>
-        <Card className="border-none shadow-sm bg-background">
-          <CardHeader className="p-4 pb-1 space-y-0">
-            <CardTitle className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">Verified</CardTitle>
-          </CardHeader>
-          <CardContent className="p-4 pt-0">
-            <div className="text-3xl font-black text-green-600">{stats.verified}</div>
-            <div className="flex items-center gap-1 mt-1">
-              <ShieldCheck className="w-3 h-3 text-green-600" />
-              <span className="text-[9px] font-bold text-muted-foreground uppercase tracking-widest">Confirmed</span>
-            </div>
-          </CardContent>
-        </Card>
-        <Card className="border-none shadow-sm bg-background">
-          <CardHeader className="p-4 pb-1 space-y-0">
-            <CardTitle className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">Pending</CardTitle>
-          </CardHeader>
-          <CardContent className="p-4 pt-0">
-            <div className="text-3xl font-black text-orange-500">{stats.pending}</div>
-            <div className="flex items-center gap-1 mt-1">
-              <Clock className="w-3 h-3 text-orange-500" />
-              <span className="text-[9px] font-bold text-muted-foreground uppercase tracking-widest">Review</span>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-
-      <Card className="border-none shadow-xl bg-background overflow-hidden">
-        <CardHeader className="bg-muted/50 border-b p-4">
-          <div className="flex items-center justify-between gap-3">
-            <div>
-              <CardTitle className="text-sm font-black uppercase tracking-widest">Squad Readiness Board</CardTitle>
-              <CardDescription className="text-[10px] font-bold uppercase tracking-tight">Coach availability tracker</CardDescription>
-            </div>
-            {publishedReadinessCounts ? (
-              <Badge className="bg-emerald-100 text-emerald-700 border-emerald-200 font-black uppercase tracking-[0.18em] text-[8px]">Published</Badge>
-            ) : (
-              <Badge className="bg-amber-100 text-amber-700 border-amber-200 font-black uppercase tracking-[0.18em] text-[8px]">Draft</Badge>
-            )}
-          </div>
-        </CardHeader>
-        <CardContent className="p-4">
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <section className="rounded-[24px] bg-gradient-to-br from-[#0B2A3A] to-[#0E4A50] p-4 text-white shadow-lg sm:p-5">
+          <p className="text-xs font-semibold text-[#9FD8CC]">Your club at a glance</p>
+          <h1 className="mt-1 text-[22px] font-extrabold tracking-tight">{clubProfile?.clubName || 'Club overview'}</h1>
+          <p className="mb-4 text-xs text-[#B7E3D9]">{clubProfile?.location || 'Manage your squad, fixtures, and club activity.'}</p>
+          <div className="grid grid-cols-3 gap-2">
             {[
-              { key: 'available', label: 'Available', value: displayReadinessCounts.available, icon: CheckCircle2, color: 'text-green-600', bg: 'bg-green-500/5 border-green-400/30' },
-              { key: 'doubtful', label: 'Doubtful', value: displayReadinessCounts.doubtful, icon: AlertTriangle, color: 'text-amber-600', bg: 'bg-amber-500/5 border-amber-400/30' },
-              { key: 'injured', label: 'Injured', value: displayReadinessCounts.injured, icon: ShieldAlert, color: 'text-orange-600', bg: 'bg-orange-500/5 border-orange-400/30' },
-              { key: 'suspended', label: 'Suspended', value: displayReadinessCounts.suspended, icon: ShieldAlert, color: 'text-red-600', bg: 'bg-red-500/5 border-red-400/30' },
-            ].map((item) => (
-              <div key={item.key} className={`rounded-xl border p-4 ${item.bg}`}>
-                <div className="flex items-center justify-between gap-2">
-                  <p className="text-[10px] font-black uppercase tracking-widest">{item.label}</p>
-                  <div className="flex items-center gap-1">
-                    {isClubAdmin && (
-                      <button
-                        type="button"
-                        aria-label={`Edit ${item.label} count`}
-                        onClick={() => openReadinessEditor(item.key as 'available' | 'doubtful' | 'injured' | 'suspended')}
-                        className="flex h-6 w-6 items-center justify-center rounded-full border border-current/25 bg-background/70 text-current shadow-sm transition hover:scale-105"
-                      >
-                        <Plus className="h-3.5 w-3.5" />
-                      </button>
-                    )}
-                    <item.icon className={`h-4 w-4 ${item.color}`} />
-                  </div>
-                </div>
-                <div className={`mt-2 text-3xl font-black ${item.color}`}>{item.value}</div>
+              { label: 'Players', value: stats.count, hint: teamFilter === 'all' ? 'Across the club' : teamFilter },
+              { label: 'Verified', value: `${stats.count ? Math.round((stats.verified / stats.count) * 100) : 0}%`, hint: `${stats.verified} verified` },
+              { label: 'Avg. CSI', value: stats.avgCSI, hint: 'Squad rating' },
+            ].map(stat => (
+              <div key={stat.label} className="min-w-0 rounded-[14px] bg-white/10 p-2.5 sm:p-3">
+                <span className="text-[10px] font-semibold text-[#B7E3D9]">{stat.label}</span>
+                <b className="mt-1 block truncate text-xl font-extrabold sm:text-2xl">{stat.value}</b>
+                <span className="block truncate text-[9px] text-[#B7E3D9]">{stat.hint}</span>
               </div>
             ))}
           </div>
-        </CardContent>
-      </Card>
+          <Link
+            href={nextStep.href}
+            className="mt-3 flex min-h-11 items-center justify-between gap-3 rounded-2xl bg-[#00B38F] px-4 py-3 text-sm font-extrabold text-[#032B23] transition hover:bg-[#18c5a1] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-[#0E4A50]"
+          >
+            <span className="flex items-center gap-2"><nextStep.icon className="h-4 w-4" />{nextStep.label}</span>
+            <ArrowRight className="h-4 w-4" />
+          </Link>
+          {squadCount < 11 ? (
+            <button
+              type="button"
+              onClick={() => setInviteDialogOpen(true)}
+              className="mt-2 flex min-h-11 w-full items-center justify-between gap-3 rounded-2xl border border-white/60 bg-white px-4 py-3 text-left text-sm font-extrabold text-[#0B1B2B] shadow-sm transition hover:bg-[#E6F7F3] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+            >
+              <span className="flex items-center gap-2">
+                <UserPlus className="h-4 w-4 text-[#08806B]" />
+                {`Add players: ${squadCount} of 11 in squad`}
+              </span>
+              <ArrowRight className="h-4 w-4 text-[#08806B]" />
+            </button>
+          ) : (
+            <Link
+              href="/club-dashboard/athletes"
+              className="mt-2 flex min-h-11 items-center justify-between gap-3 rounded-2xl border border-white/20 bg-white/10 px-4 py-3 text-sm font-extrabold text-white transition hover:bg-white/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+            >
+              <span className="flex items-center gap-2"><Users className="h-4 w-4" />Squad places filled</span>
+              <ArrowRight className="h-4 w-4" />
+            </Link>
+          )}
+        </section>
 
-      {editingStatus && (
-        <Dialog open={Boolean(editingStatus)} onOpenChange={(open) => { if (!open) setEditingStatus(null); }}>
-          <DialogContent className="sm:max-w-md">
-            <DialogHeader>
-              <DialogTitle className="uppercase tracking-tight font-black text-sm">Edit {editingStatus}</DialogTitle>
-              <DialogDescription className="text-[10px] font-bold uppercase tracking-tight">
-                Update the visible count for this readiness status.
-              </DialogDescription>
-            </DialogHeader>
+        <section>
+          <h3 className="mb-2 text-[13px] font-extrabold text-[#08806B] dark:text-emerald-300">Quick actions</h3>
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 sm:gap-3">
+            {[
+              { label: 'Add player', detail: 'Invite to squad', icon: UserPlus, tone: 'bg-[#00B38F] text-[#032B23]', href: '/club-dashboard/requests' },
+              { label: 'Schedule match', detail: 'Create a fixture', icon: CalendarDays, tone: 'bg-[#0E4A50] text-white', href: '/club-dashboard/matches' },
+              { label: 'Log a match', detail: 'Record a result', icon: Trophy, tone: 'bg-[#0B2A3A] text-white', href: '/club-dashboard/matches' },
+              { label: 'Review inbox', detail: 'Messages & requests', icon: Megaphone, tone: 'bg-[#0B2A3A] text-white', href: '/club-dashboard/inbox' },
+            ].map(action => (
+              <Link
+                key={action.label}
+                href={action.href}
+                className="min-w-0 rounded-[18px] border border-[#E3EAEF] bg-white p-2.5 text-[#0B1B2B] shadow-sm transition hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00B38F] dark:border-slate-800 dark:bg-[#111C25] dark:text-slate-100 sm:p-3"
+              >
+                <span className={`grid h-8 w-8 place-items-center rounded-[10px] ${action.tone}`}>
+                  <action.icon className="h-4 w-4" />
+                </span>
+                <b className="mt-2 block truncate text-xs sm:text-sm">{action.label}</b>
+                <span className="mt-0.5 block truncate text-[10px] text-[#5B6B7A] dark:text-slate-400">{action.detail}</span>
+              </Link>
+            ))}
+          </div>
+        </section>
 
-            <div className="space-y-4 py-2">
-              <div className="flex items-center justify-between rounded-xl border bg-muted/30 p-3">
-                <Button type="button" variant="outline" size="icon" className="h-10 w-10" onClick={() => updateManualCount(editingStatus, -1)}>
-                  <Minus className="h-4 w-4" />
-                </Button>
-                <div className="flex flex-col items-center">
-                  <span className="text-[10px] font-black uppercase tracking-[0.2em] text-muted-foreground">Current</span>
-                  <span className="text-3xl font-black">{displayReadinessCounts[editingStatus]}</span>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Card className="rounded-[18px] border border-[#E3EAEF] bg-white shadow-sm dark:border-slate-800 dark:bg-[#111C25]">
+            <CardHeader className="p-4 pb-2">
+              <CardTitle className="flex items-center gap-2 text-[13px] font-extrabold text-[#08806B] dark:text-emerald-300">
+                <CalendarDays className="h-4 w-4" /> Next match
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="px-4 pb-4 pt-0">
+              {upcomingMatch ? (
+                <Link href="/club-dashboard/matches" className="flex items-center justify-between gap-2 rounded-xl bg-[#F3F6F8] p-3 transition hover:bg-[#E6F7F3] dark:bg-slate-800/60 dark:hover:bg-emerald-950/30">
+                  <div className="min-w-0">
+                    <b className="block truncate text-sm">{upcomingMatch.opponent}</b>
+                    <span className="text-xs text-[#5B6B7A] dark:text-slate-400">{upcomingMatchDate}{upcomingMatch.location ? ` · ${upcomingMatch.location}` : ''}</span>
+                  </div>
+                  <ArrowRight className="h-4 w-4 shrink-0 text-[#08806B]" />
+                </Link>
+              ) : (
+                <div className="rounded-xl border border-dashed border-[#E3EAEF] p-3 dark:border-slate-700">
+                  <p className="text-sm font-bold">No upcoming fixture</p>
+                  <Link href="/club-dashboard/matches" className="mt-1 inline-flex items-center gap-1 text-xs font-bold text-[#08806B] hover:underline dark:text-emerald-300">
+                    Schedule a match <ArrowRight className="h-3 w-3" />
+                  </Link>
                 </div>
-                <Button type="button" variant="outline" size="icon" className="h-10 w-10" onClick={() => updateManualCount(editingStatus, 1)}>
-                  <Plus className="h-4 w-4" />
-                </Button>
-              </div>
+              )}
+            </CardContent>
+          </Card>
 
-              <div className="space-y-2">
-                <label className="text-[10px] font-black uppercase tracking-[0.2em] text-muted-foreground">Exact number</label>
-                <div className="flex gap-2">
-                  <Input
-                    type="number"
-                    min={0}
-                    value={draftReadinessValue}
-                    onChange={(event) => setDraftReadinessValue(Number(event.target.value) || 0)}
-                    className="h-11"
-                  />
-                  <Button
-                    type="button"
-                    className="h-11 px-4"
-                    onClick={() => {
-                      setManualCount(editingStatus, draftReadinessValue);
-                      setDraftReadinessValue(draftReadinessValue);
-                    }}
-                  >
-                    <PencilLine className="mr-2 h-4 w-4" /> Set
-                  </Button>
+          <Card className="rounded-[18px] border border-[#E3EAEF] bg-white shadow-sm dark:border-slate-800 dark:bg-[#111C25]">
+            <CardHeader className="p-4 pb-2">
+              <CardTitle className="flex items-center gap-2 text-[13px] font-extrabold text-[#08806B] dark:text-emerald-300">
+                <Users className="h-4 w-4" /> Squad snapshot
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="grid grid-cols-5 gap-2 px-4 pb-4 pt-0">
+              {positionSnapshot.map(position => (
+                <div key={position.label} className="rounded-xl border border-[#E3EAEF] bg-[#F3F6F8] p-2 text-center dark:border-slate-700 dark:bg-slate-800/60">
+                  <b className="block text-lg">{position.count}</b>
+                  <span className="text-[9px] font-bold text-[#5B6B7A] dark:text-slate-400">{position.label}</span>
                 </div>
-              </div>
-            </div>
+              ))}
+            </CardContent>
+          </Card>
+        </div>
 
-            <DialogFooter className="flex-col-reverse sm:flex-row">
-              <Button type="button" variant="outline" className="w-full sm:w-auto" onClick={() => removeManualCount(editingStatus)}>
-                <Trash2 className="mr-2 h-4 w-4" /> Remove
-              </Button>
-              <Button type="button" className="w-full sm:w-auto" onClick={publishReadinessCounts}>
-                <Send className="mr-2 h-4 w-4" /> Publish numbers
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
-      )}
+        <div className="grid gap-3 lg:grid-cols-2">
+          <Card className="rounded-[18px] border border-[#E3EAEF] bg-white shadow-sm dark:border-slate-800 dark:bg-[#111C25]">
+            <CardHeader className="p-4 pb-2">
+              <CardTitle className="flex items-center gap-2 text-[13px] font-extrabold text-[#08806B] dark:text-emerald-300">
+                <Activity className="h-4 w-4" /> Squad readiness estimate
+              </CardTitle>
+              <CardDescription className="text-[10px]">Select a group to review those players and set who can play this week.</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-3 px-4 pb-4 pt-0">
+              <div className="grid grid-cols-4 gap-2">
+                {[
+                  { key: 'available', label: 'Ready', value: readinessCounts.available, color: 'text-emerald-600' },
+                  { key: 'doubtful', label: 'Watch', value: readinessCounts.doubtful, color: 'text-amber-600' },
+                  { key: 'injured', label: 'At risk', value: readinessCounts.injured, color: 'text-orange-600' },
+                  { key: 'suspended', label: 'High risk', value: readinessCounts.suspended, color: 'text-rose-600' },
+                ].map(item => (
+                  isClubAdmin ? (
+                    <button
+                      type="button"
+                      key={item.key}
+                      onClick={() => openReadinessEditor(item.key as ReadinessGroup)}
+                      className="rounded-xl border border-[#E3EAEF] bg-[#F3F6F8] p-2 text-left transition hover:border-[#00B38F] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00B38F] dark:border-slate-700 dark:bg-slate-800/60"
+                      aria-label={`Set this week's availability for ${item.label.toLowerCase()} players`}
+                    >
+                      <span className="block truncate text-[9px] font-bold text-[#5B6B7A] dark:text-slate-400">{item.label}</span>
+                      <b className={`mt-1 block text-xl ${item.color}`}>{item.value}</b>
+                    </button>
+                  ) : (
+                    <div key={item.key} className="rounded-xl border border-[#E3EAEF] bg-[#F3F6F8] p-2 dark:border-slate-700 dark:bg-slate-800/60">
+                      <span className="block truncate text-[9px] font-bold text-[#5B6B7A] dark:text-slate-400">{item.label}</span>
+                      <b className={`mt-1 block text-xl ${item.color}`}>{item.value}</b>
+                    </div>
+                  )
+                ))}
+              </div>
+              <div className="flex items-center justify-between text-xs">
+                <span className="text-[#5B6B7A] dark:text-slate-400">Ready estimate</span>
+                <b>{readinessPercent}%</b>
+              </div>
+              <div className="h-2 overflow-hidden rounded-full bg-[#E3EAEF] dark:bg-slate-700">
+                <div className="h-full rounded-full bg-[#00B38F] transition-all" style={{ width: `${Math.min(100, readinessPercent)}%` }} />
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card className="rounded-[18px] border border-[#E3EAEF] bg-white shadow-sm dark:border-slate-800 dark:bg-[#111C25]">
+            <CardHeader className="p-4 pb-2">
+              <CardTitle className="flex items-center gap-2 text-[13px] font-extrabold text-[#08806B] dark:text-emerald-300">
+                <Trophy className="h-4 w-4" /> Top players
+              </CardTitle>
+              <CardDescription className="text-[10px]">Ranked by current CSI scores.</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-2 px-4 pb-4 pt-0">
+              {topCsiPlayers.length ? topCsiPlayers.map(player => (
+                <Link key={player.uid} href={`/club-dashboard/athletes/${player.uid}/reports`} className="flex items-center gap-3 rounded-xl p-2 transition hover:bg-[#F3F6F8] dark:hover:bg-slate-800/60">
+                  <Avatar className="h-9 w-9 rounded-xl">
+                    <AvatarImage src={player.photoUrl} alt={`${player.firstName} ${player.lastName}`} />
+                    <AvatarFallback className="rounded-xl bg-[#E6F7F3] text-xs font-extrabold text-[#08806B]">
+                      {player.firstName?.[0]}{player.lastName?.[0]}
+                    </AvatarFallback>
+                  </Avatar>
+                  <span className="min-w-0 flex-1">
+                    <b className="block truncate text-xs">{player.firstName} {player.lastName}</b>
+                    <span className="text-[10px] text-[#5B6B7A] dark:text-slate-400">{player.position || 'Position not set'}{player.age ? ` · ${player.age} yrs` : ''}</span>
+                  </span>
+                  <b className="text-base text-[#0B2A3A] dark:text-emerald-300">{extractCSI(player.compositeScoutingIndex)}</b>
+                </Link>
+              )) : (
+                <p className="rounded-xl border border-dashed border-[#E3EAEF] p-4 text-xs text-[#5B6B7A] dark:border-slate-700 dark:text-slate-400">
+                  CSI rankings appear after players have match data.
+                </p>
+              )}
+            </CardContent>
+          </Card>
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-3">
+          <Card className="rounded-[18px] border border-[#E3EAEF] bg-white shadow-sm dark:border-slate-800 dark:bg-[#111C25]">
+            <CardHeader className="p-4 pb-2">
+              <CardTitle className="text-[13px] font-extrabold text-[#08806B] dark:text-emerald-300">Age profile</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-2 px-4 pb-4 pt-0">
+              {ageProfile.map(group => (
+                <div key={group.label} className="flex items-center gap-2 text-[10px]">
+                  <span className="w-10 text-[#5B6B7A] dark:text-slate-400">{group.label}</span>
+                  <div className="h-2 flex-1 overflow-hidden rounded-full bg-[#E3EAEF] dark:bg-slate-700">
+                    <div className="h-full rounded-full bg-[#00B38F]" style={{ width: `${(group.count / maxAgeCount) * 100}%` }} />
+                  </div>
+                  <b className="w-4 text-right">{group.count}</b>
+                </div>
+              ))}
+            </CardContent>
+          </Card>
+
+          <Card className="rounded-[18px] border border-[#E3EAEF] bg-white shadow-sm dark:border-slate-800 dark:bg-[#111C25]">
+            <CardHeader className="p-4 pb-2">
+              <CardTitle className="text-[13px] font-extrabold text-[#08806B] dark:text-emerald-300">Data quality</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3 px-4 pb-4 pt-0">
+              <div className="flex items-center justify-between text-xs"><span>Verified players</span><b>{stats.count ? Math.round((stats.verified / stats.count) * 100) : 0}%</b></div>
+              <div className="h-2 overflow-hidden rounded-full bg-[#E3EAEF] dark:bg-slate-700">
+                <div className="h-full rounded-full bg-[#00B38F]" style={{ width: `${stats.count ? (stats.verified / stats.count) * 100 : 0}%` }} />
+              </div>
+              <div className="flex items-center justify-between text-xs text-[#5B6B7A] dark:text-slate-400"><span>Matches logged</span><b className="text-[#0B1B2B] dark:text-slate-100">{seasonStats?.played ?? 0}</b></div>
+              <Link href="/club-dashboard/verification" className="inline-flex items-center gap-1 text-[10px] font-extrabold text-[#08806B] hover:underline dark:text-emerald-300">
+                Verify players <ArrowRight className="h-3 w-3" />
+              </Link>
+            </CardContent>
+          </Card>
+
+          <Card className="rounded-[18px] border border-[#E3EAEF] bg-white shadow-sm dark:border-slate-800 dark:bg-[#111C25]">
+            <CardHeader className="p-4 pb-2">
+              <CardTitle className="text-[13px] font-extrabold text-[#08806B] dark:text-emerald-300">Scout interest</CardTitle>
+            </CardHeader>
+            <CardContent className="px-4 pb-4 pt-0">
+              <b className="text-2xl font-extrabold">{connections?.length ?? 0}</b>
+              <p className="mt-1 text-[10px] text-[#5B6B7A] dark:text-slate-400">Accepted scout connections</p>
+              <Link href="/club-dashboard/scouts" className="mt-2 inline-flex items-center gap-1 text-[10px] font-extrabold text-[#08806B] hover:underline dark:text-emerald-300">
+                View scouts <ArrowRight className="h-3 w-3" />
+              </Link>
+            </CardContent>
+          </Card>
+        </div>
+      </div>
+
+      <SquadPlayerInviteDialog
+        open={inviteDialogOpen}
+        onOpenChange={setInviteDialogOpen}
+        clubId={clubId || ''}
+        clubName={clubProfile?.clubName || 'Your club'}
+        teamOptions={teamOptions}
+        defaultTeam={teamFilter === 'all' ? teamOptions[0] || 'First XI' : teamFilter}
+        currentCount={squadCount}
+      />
+      <WeeklyAvailabilityDialog
+        open={Boolean(editingStatus)}
+        onOpenChange={open => { if (!open) setEditingStatus(null); }}
+        clubId={clubId || ''}
+        weekStart={weekStart}
+        readinessGroup={editingStatus}
+        players={editingStatus ? filteredAthletes.filter(player => getReadinessGroup(player) === editingStatus) : []}
+      />
 
       {/* Season Record + Leaderboards */}
       {seasonStats && (
@@ -562,10 +693,10 @@ export default function ClubOverviewPage() {
               <div className="space-y-2">
                 <div className="flex items-center justify-between text-[10px] font-black uppercase tracking-widest">
                   <span>Data Freshness</span>
-                  <span className="text-primary">85%</span>
+                  <span className="text-primary">{freshnessPercent}%</span>
                 </div>
                 <div className="h-1.5 w-full bg-muted rounded-full overflow-hidden">
-                  <div className="h-full bg-primary" style={{ width: '85%' }} />
+                  <div className="h-full bg-primary" style={{ width: `${freshnessPercent}%` }} />
                 </div>
               </div>
               <div className="space-y-2">

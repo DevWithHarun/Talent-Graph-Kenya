@@ -28,7 +28,7 @@ function getInitials(name: string) {
     : name.substring(0, 2).toUpperCase();
 }
 
-export default function MemberRequestsPage() {
+export default function MemberRequestsPage({ embedded = false }: { embedded?: boolean } = {}) {
   const { user } = useUser();
   const firestore = useFirestore();
   const { toast } = useToast();
@@ -276,7 +276,7 @@ export default function MemberRequestsPage() {
 
   return (
     <div className="space-y-6 max-w-3xl">
-      <div>
+      {!embedded && <div>
         <h1 className="text-2xl font-black tracking-tight uppercase flex items-center gap-3">
           Requests
           {totalCount > 0 && (
@@ -288,7 +288,7 @@ export default function MemberRequestsPage() {
         <p className="text-muted-foreground text-sm mt-1">
           Manage athlete and staff join requests for your club.
         </p>
-      </div>
+      </div>}
 
       {isLoading ? (
         <div className="flex h-48 items-center justify-center">

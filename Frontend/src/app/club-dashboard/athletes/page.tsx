@@ -1100,7 +1100,7 @@ export default function SquadListPage() {
   const totalTeams = allTiers.length;
 
   return (
-    <div style={{ background: '#0A0E10', minHeight: '100vh', color: '#F2F5F4', fontFamily: 'Inter, system-ui, sans-serif', maxWidth: 420, margin: '0 auto', paddingBottom: 96 }}>
+    <div style={{ background: '#F3F6F8', minHeight: '100vh', color: '#0B1B2B', fontFamily: 'Inter, system-ui, sans-serif', maxWidth: 420, margin: '0 auto', paddingBottom: 96 }}>
       <div style={{ padding: '20px 18px 0', display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between' }}>
         <div>
           <div style={{ fontSize: 22, fontWeight: 700, letterSpacing: -0.3 }}>Squad</div>

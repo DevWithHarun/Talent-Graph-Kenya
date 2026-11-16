@@ -1028,9 +1028,10 @@ function MessagesWelcomeView({
 // ─────────────────────────────────────────────────────────────────────────────
 interface MessagesHubProps {
   defaultConversationId?: string;
+  conversationType?: 'group' | 'direct';
 }
 
-export function MessagesHub({ defaultConversationId }: MessagesHubProps = {}) {
+export function MessagesHub({ defaultConversationId, conversationType }: MessagesHubProps = {}) {
   const { user } = useUser();
   const firestore = useFirestore();
   const { toast } = useToast();
@@ -1181,12 +1182,13 @@ export function MessagesHub({ defaultConversationId }: MessagesHubProps = {}) {
   const activeConversations = useMemo(() => {
     if (!rawConversations) return [];
     return rawConversations.filter(c => {
+      if (conversationType && c.type !== conversationType) return false;
       // If it's the actively opened chat, keep it visible
       if (c.id === activeConvId) return true;
       // Only keep conversations where a message has actually been sent
       return !!c.lastMessage;
     });
-  }, [rawConversations, activeConvId]);
+  }, [rawConversations, activeConvId, conversationType]);
 
   // Total unread count
   const unreadTotal = useMemo(() => {

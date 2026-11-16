@@ -24,6 +24,7 @@ import { setDocumentNonBlocking } from '@/firebase/non-blocking-updates';
 import { trackEvent } from '@/lib/analytics';
 import { doc } from 'firebase/firestore';
 import { Checkbox } from '@/components/ui/checkbox';
+import { getPendingSquadInvitePath, rememberPendingSquadInviteFromUrl } from '@/lib/pending-squad-invite';
 
 const formSchema = z.object({
   firstName: z.string().min(1, { message: "First name is required." }),
@@ -72,6 +73,7 @@ export default function SignupPage() {
   });
 
   useEffect(() => {
+    rememberPendingSquadInviteFromUrl();
     if (!isUserLoading && user) {
       if (user.emailVerified) {
         router.push('/');
@@ -101,6 +103,7 @@ export default function SignupPage() {
         firstName: values.firstName,
         lastName: values.lastName,
         ...(values.phone ? { phone: values.phone } : {}),
+        ...(getPendingSquadInvitePath() ? { role: 'athlete' } : {}),
         creationTimestamp: new Date().toISOString(),
         isEmailVerified: false,
         subscribeToEmails: values.subscribeToEmails ?? false,

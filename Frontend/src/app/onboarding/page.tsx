@@ -986,7 +986,7 @@ const ClubProfileForm = ({ userAccount }: { userAccount: UserAccount }) => {
       await updateDoc(userDocRef, { role: 'club', profileCompleted: true, onboardingStep: 'club_completed' });
       
       toast({ title: 'Organization Registered', description: 'Your club presence is live.' });
-      router.push('/club-dashboard/athletes');
+      router.push('/club-dashboard');
     } catch (error) {
       console.error("Setup failed:", error);
       toast({ variant: 'destructive', title: 'Setup Failed', description: 'Institutional registration failed. Please check your network and permissions.' });
@@ -1085,7 +1085,7 @@ export default function OnboardingPage() {
         if(userAccount.role === 'athlete') router.push('/');
         if(userAccount.role === 'scout') router.push('/scout-dashboard');
         if(userAccount.role === 'coach') router.push('/coach-dashboard');
-        if(userAccount.role === 'club') router.push('/club-dashboard/athletes');
+        if(userAccount.role === 'club') router.push('/club-dashboard');
         return;
     }
     

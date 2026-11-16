@@ -83,6 +83,7 @@ const ClubProfilePage = lazy(() => import('@/app/club-dashboard/club-profile/pag
 const ClubCoachingStaffPage = lazy(() => import('@/app/club-dashboard/coaching-staff/page'));
 const ClubLiveMatchPage = lazy(() => import('@/app/club-dashboard/live-match/page'));
 const ClubMatchesPage = lazy(() => import('@/app/club-dashboard/matches/page'));
+const ClubInboxPage = lazy(() => import('@/app/club-dashboard/inbox/page'));
 const ClubMessagesPage = lazy(() => import('@/app/club-dashboard/messages/page'));
 const ClubMessageConversationPage = lazy(() => import('@/app/club-dashboard/messages/[conversationId]/page'));
 const ClubNotificationsPage = lazy(() => import('@/app/club-dashboard/notifications/page'));
@@ -114,6 +115,7 @@ const JobsAdminSignupPage = lazy(() => import('@/app/jobs/admin/signup/page'));
 const JobsAdminVerifyEmailPage = lazy(() => import('@/app/jobs/admin/verify-email/page'));
 const InvitePage = lazy(() => import('@/app/invite/[id]/page'));
 const JoinClubPage = lazy(() => import('@/app/join/club/[clubId]/page'));
+const JoinSquadInvitePage = lazy(() => import('@/app/join/squad/[inviteId]/page'));
 const TeamDashboardPage = lazy(() => import('@/app/team-dashboard/page'));
 const PrivacyPolicyPage = lazy(() => import('@/app/privacy-policy/page'));
 const TermsOfUsePage = lazy(() => import('@/app/terms-of-use/page'));
@@ -281,6 +283,9 @@ export default function App() {
                 <Route path="/club-dashboard/matches">
                   {() => <ClubDashboardLayout><S><ClubMatchesPage /></S></ClubDashboardLayout>}
                 </Route>
+                <Route path="/club-dashboard/inbox">
+                  {() => <ClubDashboardLayout><S><ClubInboxPage /></S></ClubDashboardLayout>}
+                </Route>
                 <Route path="/club-dashboard/messages">
                   {() => <ClubDashboardLayout><S><ClubMessagesPage /></S></ClubDashboardLayout>}
                 </Route>
@@ -344,6 +349,7 @@ export default function App() {
                 <Route path="/help">{() => <S><HelpPage /></S>}</Route>
                 <Route path="/invite/:id">{() => <S><InvitePage /></S>}</Route>
                 <Route path="/join/club/:clubId">{() => <S><JoinClubPage /></S>}</Route>
+                <Route path="/join/squad/:inviteId">{() => <S><JoinSquadInvitePage /></S>}</Route>
                 <Route path="/privacy-policy">{() => <S><PrivacyPolicyPage /></S>}</Route>
                 <Route path="/terms-of-use">{() => <S><TermsOfUsePage /></S>}</Route>
                 <Route path="/feed">{() => <S><FeedPage /></S>}</Route>

@@ -12,6 +12,7 @@ import { athletesRouter } from './routes/athletes.js';
 import { clubsRouter } from './routes/clubs.js';
 import { playersRouter } from './routes/players.js';
 import { verificationRouter } from './routes/verification.js';
+import { squadInvitationsRouter } from './routes/squad-invitations.js';
 
 export const app = express();
 
@@ -34,6 +35,7 @@ app.use(`${env.API_PREFIX}/athletes`, athletesRouter);
 app.use(`${env.API_PREFIX}/players`, playersRouter);
 app.use(`${env.API_PREFIX}/clubs`, clubsRouter);
 app.use(`${env.API_PREFIX}/verification`, verificationRouter);
+app.use(`${env.API_PREFIX}/squad-invitations`, squadInvitationsRouter);
 
 app.use(notFoundHandler);
 app.use(errorHandler);

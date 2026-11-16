@@ -15,7 +15,7 @@ import { Badge } from '@/components/ui/badge';
 import { Loader2, Plus, Trophy, Megaphone, Clock, CheckCircle2, ChevronRight, Star, ClipboardList, Users, Shirt } from 'lucide-react';
 import type { ClubMatch, ClubMember, ClubProfile } from '@/lib/types';
 import { useToast } from '@/hooks/use-toast';
-import { format, isPast, parseISO } from 'date-fns';
+import { format } from 'date-fns';
 
 const CATEGORY_COLORS: Record<string, string> = {
   friendly: 'bg-green-500/10 text-green-700 border-green-200',
@@ -72,7 +72,7 @@ export default function MatchManagementPage() {
     date: new Date().toISOString().split('T')[0],
     location: '',
     venue: '',
-    result: 'W' as 'W' | 'L' | 'D',
+    result: '' as '' | 'W' | 'L' | 'D',
     score: '',
     formation: '',
     homeShirtColor: '#ffffff',
@@ -96,14 +96,16 @@ export default function MatchManagementPage() {
     if (!firestore || !clubId) return;
     setIsAdding(true);
     try {
+      const { result, ...matchDetails } = newMatch;
       await addDoc(collection(firestore, 'matches'), {
-        ...newMatch,
+        ...matchDetails,
+        ...(result ? { result } : {}),
         clubId,
         createdBy: user?.uid ?? null,
         createdAt: new Date().toISOString()
       });
-      toast({ title: 'Match Arranged', description: 'Institutional fixture created.' });
-      setNewMatch({ competition: '', category: 'league', opponent: '', date: new Date().toISOString().split('T')[0], location: '', venue: '', result: 'W', score: '', formation: '', homeShirtColor: '#ffffff', awayShirtColor: '#000000' });
+      toast({ title: result ? 'Match result saved' : 'Match arranged', description: result ? 'The result is now in your club match history.' : 'The fixture is on your upcoming matches list.' });
+      setNewMatch({ competition: '', category: 'league', opponent: '', date: new Date().toISOString().split('T')[0], location: '', venue: '', result: '', score: '', formation: '', homeShirtColor: '#ffffff', awayShirtColor: '#000000' });
     } catch {
       toast({ variant: 'destructive', title: 'Error', description: 'Failed to create match.' });
     } finally {
@@ -207,19 +209,23 @@ export default function MatchManagementPage() {
     }
   };
 
-  const sorted = [...(matches || [])].sort((a, b) => b.date.localeCompare(a.date));
-  const upcoming = sorted.filter(m => !isPast(parseISO(m.date)) || !m.result);
-  const completed = sorted.filter(m => isPast(parseISO(m.date)) && m.result);
+  const upcoming = [...(matches || [])]
+    .filter(match => !match.result)
+    .sort((a, b) => a.date.localeCompare(b.date));
+  const completed = [...(matches || [])]
+    .filter(match => Boolean(match.result))
+    .sort((a, b) => b.date.localeCompare(a.date));
 
   return (
     <>
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
         <div className="lg:col-span-1 space-y-6">
           <Card className="border-none shadow-xl bg-background overflow-hidden">
-            <CardHeader className="bg-neutral-900 text-white">
+            <CardHeader className="bg-[#0B2A3A] text-white">
               <CardTitle className="flex items-center gap-2 text-sm font-black uppercase tracking-widest">
-                <Plus className="w-4 h-4 text-primary" /> Arrange New Match
+                <Plus className="w-4 h-4 text-[#00B38F]" /> Log new match
               </CardTitle>
+              <p className="text-xs text-neutral-300">Schedule a fixture or record a match result.</p>
             </CardHeader>
             <CardContent className="p-6">
               <form onSubmit={handleAddMatch} className="space-y-4">
@@ -265,9 +271,16 @@ export default function MatchManagementPage() {
                     <Input type="date" value={newMatch.date} onChange={e => setNewMatch({ ...newMatch, date: e.target.value })} className="h-9 font-bold" required />
                   </div>
                   <div className="space-y-2">
-                    <Label className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">Result</Label>
-                    <Select value={newMatch.result} onValueChange={(v: any) => setNewMatch({ ...newMatch, result: v })}>
-                      <SelectTrigger className="h-9 font-bold"><SelectValue /></SelectTrigger>
+                    <Label className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">Result (optional)</Label>
+                    <Select
+                      value={newMatch.result}
+                      onValueChange={value => {
+                        if (value === 'W' || value === 'L' || value === 'D') {
+                          setNewMatch({ ...newMatch, result: value });
+                        }
+                      }}
+                    >
+                      <SelectTrigger className="h-9 font-bold"><SelectValue placeholder="Not played yet" /></SelectTrigger>
                       <SelectContent>
                         <SelectItem value="W">WIN</SelectItem>
                         <SelectItem value="L">LOSS</SelectItem>
@@ -331,7 +344,7 @@ export default function MatchManagementPage() {
                 <Clock className="w-3 h-3" /> Upcoming ({upcoming.length})
               </TabsTrigger>
               <TabsTrigger value="completed" className="text-[10px] font-black uppercase px-6 gap-2">
-                <CheckCircle2 className="w-3 h-3" /> Completed ({completed.length})
+                <CheckCircle2 className="w-3 h-3" /> Results ({completed.length})
               </TabsTrigger>
             </TabsList>
 

@@ -7,6 +7,7 @@ import type { UserAccount, AthleteProfile } from '@/lib/types';
 import { useEffect, useState, lazy, Suspense } from 'react';
 import { DashboardSkeleton } from '@/components/dashboard/dashboard-skeleton';
 import { Loader2 } from 'lucide-react';
+import { clearPendingSquadInvitePath, getPendingSquadInvitePath } from '@/lib/pending-squad-invite';
 
 const LandingPage = lazy(() =>
   import('@/app/landing-page').then(mod => ({ default: mod.LandingPage }))
@@ -49,6 +50,13 @@ export function AppRouter() {
         }
 
         if (userAccount?.profileCompleted) {
+            const pendingInvitePath = getPendingSquadInvitePath();
+            if (userAccount.role === 'athlete' && pendingInvitePath) {
+                clearPendingSquadInvitePath();
+                router.push(pendingInvitePath);
+                setDestination('redirect');
+                return;
+            }
             if (userAccount.role === 'athlete') {
                 setDestination('dashboard');
             } else if (userAccount.role === 'coach') {
@@ -61,7 +69,7 @@ export function AppRouter() {
                 router.push('/analyst-dashboard');
                 setDestination('redirect');
             } else if (userAccount.role === 'club') {
-                router.push('/club-dashboard/athletes');
+                router.push('/club-dashboard');
                 setDestination('redirect');
             } else {
                 setDestination('landing');
