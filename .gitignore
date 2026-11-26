@@ -1,6 +1,7 @@
 # See https://docs.github.com/en/get-started/getting-started-with-git/ignoring-files for more about ignoring files.
 
 # compiled output
+.env
 dist
 tmp
 out-tsc
@@ -30,6 +31,7 @@ node_modules
 # misc
 /.sass-cache
 /connect.lock
+/firebase-admin.json
 /coverage
 /libpeerconnection.log
 npm-debug.log

@@ -1,17 +1,25 @@
+# Amplify reads its build specification from the repository root.
+# Keep this entry point synchronized with infra/amplify/amplify.yml.
+# Existing Amplify apps must set AMPLIFY_MONOREPO_APP_ROOT=apps/web in the console.
 version: 1
-frontend:
-  phases:
-    preBuild:
-      commands:
-        - rm -f package-lock.json
-        - npm install --include=optional
-    build:
-      commands:
-        - npm run build
-  artifacts:
-    baseDirectory: Frontend/dist/public
-    files:
-      - '**/*'
-  cache:
-    paths:
-      - node_modules/**/*
+applications:
+  - appRoot: apps/web
+    env:
+      variables:
+        AMPLIFY_MONOREPO_APP_ROOT: apps/web
+    frontend:
+      buildPath: /
+      phases:
+        preBuild:
+          commands:
+            - npm ci --include=optional
+        build:
+          commands:
+            - npm run build --workspace=apps/web
+      artifacts:
+        baseDirectory: apps/web/dist/public
+        files:
+          - "**/*"
+      cache:
+        paths:
+          - node_modules/**/*

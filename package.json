@@ -4,16 +4,21 @@
   "license": "MIT",
   "private": true,
   "workspaces": [
-    "Frontend",
-    "Backend",
+    "apps/web",
+    "apps/api",
+    "packages/*",
     "lib/*",
     "scripts"
   ],
   "scripts": {
-    "dev": "npm run dev --workspace=Frontend",
-    "dev:frontend": "npm run dev --workspace=Frontend",
-    "dev:backend": "npm run dev --workspace=Backend",
-    "build": "npm run typecheck && npm run build --workspace=Frontend --if-present",
+    "dev": "npm run dev --workspace=apps/web",
+    "test:messaging": "npm test --workspace=@workspace/messaging",
+    "test:domain": "npm test --workspace=@workspace/domain",
+    "test:contracts": "npm test --workspace=@workspace/contracts",
+    "codegen:api": "npm run codegen --workspace=@workspace/contracts",
+    "dev:frontend": "npm run dev --workspace=apps/web",
+    "dev:backend": "npm run dev --workspace=apps/api",
+    "build": "npm run typecheck && npm run build --workspace=apps/web --if-present",
     "typecheck:libs": "tsc --build",
     "typecheck": "npm run typecheck:libs"
   },
@@ -28,5 +33,14 @@
   "optionalDependencies": {
     "@rollup/rollup-linux-x64-gnu": "^4.64.7",
     "lightningcss-linux-x64-gnu": "^1.33.0"
+  },
+  "allowScripts": {
+    "esbuild@0.18.20": true,
+    "esbuild@0.28.2": true,
+    "esbuild@0.25.12": true,
+    "@firebase/util@1.12.1": true,
+    "@firebase/util@1.15.3": true,
+    "protobufjs@7.6.6": true,
+    "@google/genai@2.32.0": true
   }
 }

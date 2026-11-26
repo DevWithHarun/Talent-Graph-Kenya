@@ -5,21 +5,28 @@ identity and scouting platform.
 
 ## Repository layout
 
-- `Frontend/` contains the Vite web client for the Talent Graph experience.
-- `Backend/` contains the API service layer for the platform.
-- `lib/` contains reusable workspace packages such as the generated API client,
-  validation schemas, and database layer consumed via `workspace:*` imports.
+- `apps/web/` contains the Vite web client for the Talent Graph experience.
+- `apps/api/` contains the API service layer for the platform.
+- `packages/domain/` contains framework-independent business logic.
+- `packages/contracts/` owns API Zod schemas and the generated OpenAPI spec.
+- `packages/api-client/` contains the generated typed API client.
+- `lib/` contains supporting workspace packages such as messaging and database.
 - `scripts/` contains repo utilities and maintenance tasks.
 
 The root workspace manifest defines the monorepo boundaries and shared package
-catalog. Keep all product code in `Frontend/` and `Backend/`, and reusable logic
-in `lib/`.
+catalog. Keep product code in `apps/web/` and `apps/api/`, reusable business logic in
+`packages/`, and supporting packages in `lib/`.
 
 ## Useful commands
 
 ```sh
-pnpm install
-pnpm run typecheck
-pnpm --filter @workspace/talent-graph run dev
-pnpm --filter @workspace/backend run dev
+npm install
+npm run typecheck:libs
+npm run typecheck --workspace=apps/web
+npm run typecheck --workspace=apps/api
+npm run test:domain
+npm run test:contracts
+npm run codegen:api
+npm run dev --workspace=apps/web
+npm run dev --workspace=apps/api
 ```

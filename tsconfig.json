@@ -4,13 +4,19 @@
   "files": [],
   "references": [
     {
+      "path": "./packages/domain"
+    },
+    {
+      "path": "./packages/contracts"
+    },
+    {
+      "path": "./packages/api-client"
+    },
+    {
+      "path": "./lib/messaging"
+    },
+    {
       "path": "./lib/db"
     },
-    {
-      "path": "./lib/api-client-react"
-    },
-    {
-      "path": "./lib/api-zod"
-    }
   ]
 }
