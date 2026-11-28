@@ -11,8 +11,8 @@ import { Textarea } from '@/shared/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/shared/ui/select';
 import {
   Send, Mail, MessageSquare, Megaphone, Users, Sparkles, CheckCircle2,
-  AlertCircle, Loader2, Phone, RefreshCw, KeyRound, Globe, Eye,
-  ChevronDown, ChevronUp, Clock, ShieldCheck, ArrowRight, Smartphone
+  AlertCircle, Loader2, Phone, RefreshCw, Globe, Eye,
+  Clock, ShieldCheck, ArrowRight, Smartphone
 } from 'lucide-react';
 import { useToast } from '@/shared/hooks/use-toast';
 import { cn } from '@/shared/utils/utils';
@@ -128,15 +128,8 @@ export function BulkBroadcastSection() {
   const [emailBody, setEmailBody] = useState(BROADCAST_TEMPLATES[0].emailBody);
   const [smsBody, setSmsBody] = useState(BROADCAST_TEMPLATES[0].smsBody);
 
-  const [customEmails, setCustomEmails] = useState('nzaiharun28@gmail.com');
-  const [customPhones, setCustomPhones] = useState('+254700000000');
-
-  // SMS API Provider config
-  const [showSmsConfig, setShowSmsConfig] = useState(false);
-  const [smsApiUrl, setSmsApiUrl] = useState('https://api.bulksms.com/v1/messages');
-  const [smsApiKey, setSmsApiKey] = useState('');
-  const [smsApiSecret, setSmsApiSecret] = useState('');
-  const [smsSenderId, setSmsSenderId] = useState('TALENTGRAPH');
+  const [customEmails, setCustomEmails] = useState('');
+  const [customPhones, setCustomPhones] = useState('');
 
   const [isSending, setIsSending] = useState(false);
   const [isSendingTest, setIsSendingTest] = useState(false);
@@ -195,28 +188,32 @@ export function BulkBroadcastSection() {
     if (isSendingTest) return;
     setIsSendingTest(true);
     try {
+      if (!user) throw new Error('Sign in as an admin to send a test broadcast.');
+      const idToken = await user.getIdToken();
       const res = await fetch('/api/marketing/quick-blast', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          Authorization: `Bearer ${idToken}`,
+          'Content-Type': 'application/json',
+        },
         body: JSON.stringify({
           targetAudience: 'custom',
+          testOnly: true,
           channel,
           subject: `[TEST] ${subject}`,
           emailBody,
           smsBody,
-          customEmails: ['nzaiharun28@gmail.com'],
-          customPhones: customPhones.split(',').map(s => s.trim()).filter(Boolean),
-          smsConfig: smsApiKey ? { apiUrl: smsApiUrl, apiKey: smsApiKey, apiSecret: smsApiSecret, senderId: smsSenderId } : null,
+          customEmails: [],
           campaignName: `[TEST] ${subject.slice(0, 40)}`,
         }),
       });
 
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Test send failed');
+      if (!res.ok || data.success === false) throw new Error(data.error || 'Test send failed');
 
       toast({
         title: 'Test Broadcast Dispatched! ✉️',
-        description: `Delivered test copy to nzaiharun28@gmail.com ${channel !== 'email' ? 'and test phone' : ''}.`,
+        description: 'Sent test copy to the recipients configured on the server.',
       });
     } catch (err: any) {
       toast({
@@ -239,9 +236,14 @@ export function BulkBroadcastSection() {
     setIsSending(true);
     setLastBlastResult(null);
     try {
+      if (!user) throw new Error('Sign in as an admin to send a broadcast.');
+      const idToken = await user.getIdToken();
       const res = await fetch('/api/marketing/quick-blast', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          Authorization: `Bearer ${idToken}`,
+          'Content-Type': 'application/json',
+        },
         body: JSON.stringify({
           targetAudience: audience,
           channel,
@@ -250,18 +252,20 @@ export function BulkBroadcastSection() {
           smsBody,
           customEmails: customEmails.split(',').map(s => s.trim()).filter(Boolean),
           customPhones: customPhones.split(',').map(s => s.trim()).filter(Boolean),
-          smsConfig: smsApiKey ? { apiUrl: smsApiUrl, apiKey: smsApiKey, apiSecret: smsApiSecret, senderId: smsSenderId } : null,
           campaignName: subject.slice(0, 50),
         }),
       });
 
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Broadcast failed');
+      if (!res.ok || data.success === false) {
+        const failures = Number(data.emailFailedCount || 0) + Number(data.smsFailedCount || 0);
+        throw new Error(data.error || `Broadcast had ${failures || 'some'} delivery failures`);
+      }
 
       setLastBlastResult(data);
       toast({
         title: 'Broadcast Dispatched Successfully! 🚀',
-        description: `Delivered to ${data.totalRecipients || count} users (${data.emailSentCount || 0} emails, ${data.smsSentCount || 0} SMS).`,
+        description: `Queued for ${data.totalRecipients || count} recipients (${data.emailQueuedCount || data.emailSentCount || 0} emails queued, ${data.smsSentCount || 0} SMS sent).`,
       });
     } catch (err: any) {
       toast({
@@ -291,71 +295,10 @@ export function BulkBroadcastSection() {
               </h3>
             </div>
             <p className="text-xs text-muted-foreground mt-1 max-w-2xl">
-              Dispatch bulk onboarding emails and promotional SMS alerts to registered athletes, clubs, and pending users. For emails we route via Firebase/SMTP, and for SMS you can use our built-in provider or plug in your API credentials.
+              Dispatch bulk onboarding emails and promotional SMS alerts to registered athletes, clubs, and pending users. Email and SMS delivery use server-configured providers.
             </p>
           </div>
-
-          <div className="flex items-center gap-2 shrink-0">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setShowSmsConfig(!showSmsConfig)}
-              className="h-8 text-xs gap-1.5 border-purple-300 text-purple-700 hover:bg-purple-50"
-            >
-              <KeyRound className="w-3.5 h-3.5 text-purple-600" />
-              SMS API Setup {showSmsConfig ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
-            </Button>
-          </div>
         </div>
-
-        {/* Collapsible SMS API Configuration Card */}
-        {showSmsConfig && (
-          <div className="mt-4 pt-4 border-t border-border/60 grid grid-cols-1 md:grid-cols-4 gap-3 bg-background/80 p-4 rounded-xl border">
-            <div>
-              <label className="text-[11px] font-bold block mb-1">SMS API Endpoint / URL</label>
-              <Input
-                value={smsApiUrl}
-                onChange={e => setSmsApiUrl(e.target.value)}
-                placeholder="https://api.bulksms.com/v1/messages"
-                className="h-8 text-xs font-mono"
-              />
-            </div>
-            <div>
-              <label className="text-[11px] font-bold block mb-1">API Key / Username</label>
-              <Input
-                value={smsApiKey}
-                onChange={e => setSmsApiKey(e.target.value)}
-                placeholder="Enter API Key / Username"
-                className="h-8 text-xs font-mono"
-              />
-            </div>
-            <div>
-              <label className="text-[11px] font-bold block mb-1">API Secret / Password / Token</label>
-              <Input
-                type="password"
-                value={smsApiSecret}
-                onChange={e => setSmsApiSecret(e.target.value)}
-                placeholder="••••••••••••••••"
-                className="h-8 text-xs font-mono"
-              />
-            </div>
-            <div>
-              <label className="text-[11px] font-bold block mb-1">SMS Sender ID</label>
-              <Input
-                value={smsSenderId}
-                onChange={e => setSmsSenderId(e.target.value)}
-                placeholder="TALENTGRAPH"
-                className="h-8 text-xs font-mono uppercase"
-              />
-            </div>
-            <div className="md:col-span-4 flex items-center justify-between text-[11px] text-muted-foreground pt-1">
-              <span>* When credentials are provided, SMS will be routed through your API. If left empty, it safely uses the default configured provider.</span>
-              <Button size="sm" variant="ghost" className="h-6 text-[10px]" onClick={() => toast({ title: 'Credentials saved for this session' })}>
-                Save API Config
-              </Button>
-            </div>
-          </div>
-        )}
       </div>
 
       {/* Main Workspace: 2 Columns */}
@@ -435,7 +378,7 @@ export function BulkBroadcastSection() {
             {audience === 'custom' && (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 bg-muted/30 rounded-xl border">
                 <div>
-                  <label className="text-[11px] font-bold block mb-1">Test Emails (comma-separated)</label>
+                  <label className="text-[11px] font-bold block mb-1">Recipient Emails (comma-separated)</label>
                   <Input
                     value={customEmails}
                     onChange={e => setCustomEmails(e.target.value)}
@@ -520,7 +463,7 @@ export function BulkBroadcastSection() {
                 className="w-full sm:w-auto h-9 text-xs gap-1.5 border-dashed"
               >
                 {isSendingTest ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Eye className="w-3.5 h-3.5 text-blue-500" />}
-                Send Test to nzaiharun28@gmail.com
+                Send Test to server-configured recipients
               </Button>
 
               <Button
@@ -573,7 +516,7 @@ export function BulkBroadcastSection() {
               <div className="rounded-2xl border bg-muted/40 p-3 space-y-2">
                 <div className="flex items-center justify-between text-[10.5px]">
                   <span className="font-bold flex items-center gap-1 text-purple-600">
-                    <Smartphone className="w-3.5 h-3.5" /> SMS from {smsSenderId || 'TALENTGRAPH'}
+                    <Smartphone className="w-3.5 h-3.5" /> SMS sender configured by server
                   </span>
                   <span className="text-muted-foreground text-[9.5px]">Now</span>
                 </div>

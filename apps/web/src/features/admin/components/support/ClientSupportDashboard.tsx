@@ -246,41 +246,14 @@ export function ClientSupportDashboard() {
         lastMessage: replyText.slice(0, 100),
       });
 
-      // 3. Queue reply email directly to Firebase Firestore `mail` collection
-      if (sendEmailReply && recipientEmail && recipientEmail.includes('@')) {
-        const ticketRefCode = (selectedTicket as any).ticketCode || selectedId;
-        const baseUrl = typeof window !== 'undefined' ? window.location.origin : '';
-        const trackingUrl = `${baseUrl}/?trackTicket=${ticketRefCode}`;
-        addDoc(collection(firestore, 'mail'), {
-          to: [recipientEmail],
-          message: {
-            subject: `Re: ${getTicketSubject(selectedTicket)}`,
-            text: `Hi ${recipientName},\n\nSuperadmin ${agentDisplayName} replied to your support ticket #${ticketRefCode}:\n\n${replyText}\n\nTrack your ticket live and view responses: ${trackingUrl}\n\nTalent Graph Kenya Support`,
-            html: `<div style="font-family:-apple-system,sans-serif;padding:24px;background:#0F172A;color:#E2E8F0;border-radius:14px;max-width:580px;border:1px solid #334155;">
-              <h2 style="color:#60A5FA;margin-top:0;">Support Update from Superadmin</h2>
-              <p>Hi <strong>${recipientName}</strong>,</p>
-              <div style="background:#1E293B;padding:16px;border-radius:10px;border-left:4px solid #3B82F6;margin:16px 0;line-height:1.6;color:#F8FAFC;">
-                ${replyText.replace(/\n/g, '<br/>')}
-              </div>
-              <p style="text-align:center;margin:24px 0;">
-                <a href="${trackingUrl}" style="background:#2563EB;color:#FFFFFF;padding:12px 28px;border-radius:10px;text-decoration:none;font-weight:bold;display:inline-block;">View Live Ticket & Reply &rarr;</a>
-              </p>
-              <p style="font-size:12px;color:#64748B;margin-top:20px;border-top:1px solid #1E293B;padding-top:12px;">Ticket ID: #${ticketRefCode} · Talent Graph Kenya</p>
-            </div>`,
-          },
-          ticketId: selectedId,
-          ticketCode: ticketRefCode,
-          type: 'superadmin_reply',
-          recipient: recipientEmail,
-          createdAt: now,
-          status: 'queued',
-        }).catch(err => console.warn('[ClientSupportDashboard] Mail queue error:', err));
-      }
-
-      // 4. Dispatch Email & SMS notifications via server API
-      fetch('/api/support/reply', {
+      // 3. Dispatch Email & SMS notifications via server API
+      const idToken = await user.getIdToken();
+      const notificationResponse = await fetch('/api/support/reply', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          Authorization: `Bearer ${idToken}`,
+          'Content-Type': 'application/json',
+        },
         body: JSON.stringify({
           ticketId: selectedId,
           replyText,
@@ -293,7 +266,11 @@ export function ClientSupportDashboard() {
           sendSms: sendSmsReply,
           newStatus: replyStatusChoice,
         }),
-      }).catch(() => {});
+      });
+      if (!notificationResponse.ok) {
+        const notification = await notificationResponse.json().catch(() => ({}));
+        throw new Error(notification.error || 'Could not dispatch the support reply notification.');
+      }
 
       toast({
         title: 'Reply Sent',
@@ -303,8 +280,12 @@ export function ClientSupportDashboard() {
       });
 
       setReplyText('');
-    } catch {
-      toast({ variant: 'destructive', title: 'Failed to send reply', description: 'Please try again.' });
+    } catch (error) {
+      toast({
+        variant: 'destructive',
+        title: 'Failed to send reply',
+        description: error instanceof Error ? error.message : 'An unexpected error occurred.',
+      });
     } finally {
       setSending(false);
     }

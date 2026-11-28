@@ -141,19 +141,6 @@ export function SupportDialog({ open: externalOpen, onOpenChange: externalOnOpen
         const code = j?.ticketCode || (j?.ticketId ? `TG-${j.ticketId.slice(0, 6).toUpperCase()}` : `TG-${Date.now().toString().slice(-5)}`);
         setLastCreatedTicketCode(code);
         
-        // Ensure client-side Firebase mail queueing as well
-        if (firestore) {
-          queueTicketConfirmationEmailFirebase(firestore, {
-            ticketId: j?.ticketId || code,
-            ticketCode: code,
-            senderName,
-            senderEmail,
-            subject: form.subject,
-            message: form.message,
-            category: form.tag,
-            priority: form.priority,
-          }).catch(() => {});
-        }
         setSubmitted(true);
       } catch (apiErr: any) {
         const msg = apiErr?.message || '';
@@ -215,6 +202,22 @@ export function SupportDialog({ open: externalOpen, onOpenChange: externalOnOpen
             category: form.tag,
             priority: form.priority,
           }).catch(err => console.warn('[SupportDialog] Firebase mail queue error:', err));
+          void fetch('/api/support/notify', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              ticketId: ticketRef.id,
+              ticketCode: fallbackCode,
+              senderEmail,
+              senderName,
+              subject: form.subject,
+              message: form.message,
+              priority: form.priority,
+              category: form.tag,
+            }),
+          }).then(response => {
+            if (!response.ok) console.warn('[SupportDialog] Support notification was not queued:', response.status);
+          }).catch(error => console.warn('[SupportDialog] Support notification request failed:', error));
 
           setSubmitted(true);
         } else {

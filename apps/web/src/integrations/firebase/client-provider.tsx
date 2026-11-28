@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useCallback, useRef, type ReactNode } from 'react';
 import { FirebaseProvider } from '@/integrations/firebase/provider';
-import { initializeFirebase, getSdks } from '@/integrations/firebase';
+import { initializeFirebase, getSdks } from '@/integrations/firebase/initialize';
 import { FirebaseApp } from 'firebase/app';
 import { Auth } from 'firebase/auth';
 import { Firestore } from 'firebase/firestore';

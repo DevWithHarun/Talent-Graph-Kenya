@@ -175,7 +175,7 @@ export function generateUserTicketEmailHtml(params: TicketConfirmationEmailParam
 
 /**
  * Queues ticket confirmation and tracking emails directly to Firebase Firestore
- * `mail` collection (Firebase Trigger Email extension schema) and alerts admin.
+ * `mail` collection (Firebase Trigger Email Extension schema).
  */
 export async function queueTicketConfirmationEmailFirebase(
   firestore: Firestore | null,
@@ -213,29 +213,6 @@ export async function queueTicketConfirmationEmailFirebase(
         status: 'queued',
       });
     }
-
-    // 2. Queue alert to ADMIN (nzaiharun28@gmail.com)
-    await addDoc(collection(firestore, 'mail'), {
-      to: ['nzaiharun28@gmail.com'],
-      message: {
-        subject: `🔴 New Support Ticket #${code}: ${params.subject}`,
-        text: `New support ticket #${code} created by ${params.senderName} (${params.senderEmail}):\n\nSubject: ${params.subject}\nMessage: ${params.message}\nCategory: ${params.category || 'General'}\nPriority: ${params.priority || 'medium'}\n\nReview in Superadmin dashboard:\nhttps://ais-dev-ighnw42ezqwtuwpkndursr-424356778833.europe-west2.run.app/admin/dashboard`,
-        html: `<div style="font-family:sans-serif;padding:20px;background:#0F172A;color:#E2E8F0;border-radius:12px;">
-          <h2 style="color:#EF4444;margin-top:0;">🔴 New Support Ticket #${code}</h2>
-          <p><strong>From:</strong> ${params.senderName} (${params.senderEmail})</p>
-          <p><strong>Subject:</strong> ${params.subject}</p>
-          <p><strong>Category:</strong> ${params.category || 'General'} | <strong>Priority:</strong> ${params.priority || 'medium'}</p>
-          <div style="background:#1E293B;padding:12px;border-radius:8px;margin:12px 0;">${params.message}</div>
-          <p><a href="https://ais-dev-ighnw42ezqwtuwpkndursr-424356778833.europe-west2.run.app/admin/dashboard" style="background:#4F46E5;color:#fff;padding:10px 20px;text-decoration:none;border-radius:6px;display:inline-block;font-weight:bold;">Open Superadmin Dashboard &rarr;</a></p>
-        </div>`,
-      },
-      ticketId: params.ticketId,
-      ticketCode: code,
-      type: 'ticket_admin_alert',
-      recipient: 'nzaiharun28@gmail.com',
-      createdAt: new Date().toISOString(),
-      status: 'queued',
-    });
 
     return true;
   } catch (err) {

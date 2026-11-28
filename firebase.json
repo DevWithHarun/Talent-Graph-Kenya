@@ -1,9 +1,9 @@
 {
   "firestore": {
-    "rules": "firestore.rules"
+    "rules": "infra/firebase/firestore.rules"
   },
   "storage": {
-    "rules": "storage.rules"
+    "rules": "infra/firebase/storage.rules"
   },
   "hosting": {
     "public": "apps/web/dist/public",
@@ -12,5 +12,13 @@
       { "source": "/api/**", "destination": "/api/**" },
       { "source": "**", "destination": "/index.html" }
     ]
+  },
+  "emulators": {
+    "firestore": {
+      "port": 8080
+    },
+    "ui": {
+      "enabled": false
+    }
   }
 }

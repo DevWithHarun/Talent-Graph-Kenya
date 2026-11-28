@@ -1,7 +1,7 @@
 import nodemailer from 'nodemailer';
 import { FIRESTORE_REST_BASE, FIREBASE_API_KEY } from '@/integrations/firebase-admin/server-auth';
 
-const ADMIN_EMAIL = process.env.ADMIN_EMAIL || 'nzaiharun28@gmail.com';
+const ADMIN_EMAIL = process.env.ADMIN_EMAIL?.trim();
 
 function createTransport() {
   const user = process.env.SMTP_USER;
@@ -310,16 +310,19 @@ export async function sendNewTicketNotification(payload: TicketEmailPayload): Pr
     }).catch(err => console.warn('[email] Failed queuing user confirmation to Firestore:', err));
   }
 
-  // Always queue admin alert email to Firebase Firestore `mail` collection
-  await queueEmailInFirestore({
-    to: ADMIN_EMAIL,
-    subject: `🔴 New Support Ticket #${code}: ${payload.subject}`,
-    html: adminHtml,
-    text: `New support ticket #${code} from ${payload.senderName} (${payload.senderEmail}):\n${payload.subject}\n\n${payload.message}`,
-    ticketId: payload.ticketId,
-    ticketCode: code,
-    type: 'ticket_admin_alert',
-  }).catch(err => console.warn('[email] Failed queuing admin alert to Firestore:', err));
+  if (ADMIN_EMAIL) {
+    await queueEmailInFirestore({
+      to: ADMIN_EMAIL,
+      subject: `🔴 New Support Ticket #${code}: ${payload.subject}`,
+      html: adminHtml,
+      text: `New support ticket #${code} from ${payload.senderName} (${payload.senderEmail}):\n${payload.subject}\n\n${payload.message}`,
+      ticketId: payload.ticketId,
+      ticketCode: code,
+      type: 'ticket_admin_alert',
+    }).catch(err => console.warn('[email] Failed queuing admin alert to Firestore:', err));
+  } else {
+    console.warn('[email] ADMIN_EMAIL is not configured; skipped the support ticket admin alert.');
+  }
 
   // If SMTP credentials are configured, send via nodemailer as well
   const transport = createTransport();
@@ -333,12 +336,14 @@ export async function sendNewTicketNotification(payload: TicketEmailPayload): Pr
           html: userHtml,
         });
       }
-      await transport.sendMail({
-        from: `"Talent Graph Support" <${process.env.SMTP_USER || 'support@talentgraph.africa'}>`,
-        to: ADMIN_EMAIL,
-        subject: `🔴 New support ticket #${code}: ${payload.subject}`,
-        html: adminHtml,
-      });
+      if (ADMIN_EMAIL) {
+        await transport.sendMail({
+          from: `"Talent Graph Support" <${process.env.SMTP_USER || 'support@talentgraph.africa'}>`,
+          to: ADMIN_EMAIL,
+          subject: `🔴 New support ticket #${code}: ${payload.subject}`,
+          html: adminHtml,
+        });
+      }
       console.log('[email] SMTP emails sent successfully for ticket', code);
     } catch (smtpErr) {
       console.warn('[email] SMTP transport error (already queued in Firebase):', smtpErr);
@@ -550,9 +555,11 @@ export async function sendAgentReplyNotification(payload: AgentReplyEmailPayload
   const transport = createTransport();
   if (transport) {
     try {
+      const recipients = [payload.senderEmail, ADMIN_EMAIL].filter((email): email is string => Boolean(email));
+      if (recipients.length === 0) return;
       await transport.sendMail({
         from: `"Talent Graph Support" <${process.env.SMTP_USER || 'support@talentgraph.africa'}>`,
-        to: [payload.senderEmail, ADMIN_EMAIL].filter(Boolean).join(', '),
+        to: recipients.join(', '),
         subject: `Re: ${payload.subject}`,
         html,
       });

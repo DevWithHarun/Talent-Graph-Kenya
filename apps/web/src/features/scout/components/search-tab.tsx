@@ -48,7 +48,7 @@ const CONSISTENCY_OPTS = [
 const PAGE_SIZE = 24;
 
 export function filterAndSort(athletes: AthleteProfile[], q: string, filters: SearchFilters): AthleteProfile[] {
-  let r = athletes.filter(a => {
+  const r = athletes.filter(a => {
     if (q) {
       const name = `${a.firstName} ${a.lastName}`.toLowerCase();
       const club = (a.clubName || '').toLowerCase();

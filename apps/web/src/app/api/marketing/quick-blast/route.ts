@@ -17,10 +17,19 @@ export async function POST(req: NextRequest) {
       customPhones = [],
       smsConfig = null,
       campaignName = 'Quick Broadcast Blast',
+      testOnly = false,
     } = data;
 
     const origin = req.nextUrl.origin || 'https://talent-graph.vercel.app';
     const now = new Date().toISOString();
+    const adminEmail = process.env.ADMIN_EMAIL?.trim();
+    const testPhone = process.env.MARKETING_TEST_PHONE?.trim();
+    if (testOnly && (channel === 'email' || channel === 'both') && !adminEmail) {
+      return NextResponse.json({ error: 'Test broadcasts require ADMIN_EMAIL to be configured.' }, { status: 503 });
+    }
+    if (testOnly && (channel === 'sms' || channel === 'both') && !testPhone) {
+      return NextResponse.json({ error: 'SMS test broadcasts require MARKETING_TEST_PHONE to be configured.' }, { status: 503 });
+    }
 
     // 1. Fetch eligible users from Firestore
     let allUsers: any[] = [];
@@ -35,7 +44,7 @@ export async function POST(req: NextRequest) {
     }
 
     // Filter users by role
-    let targetUsers = allUsers.filter((u: any) => {
+    const targetUsers = allUsers.filter((u: any) => {
       if (targetAudience === 'all') return true;
       const role = u.fields?.role?.stringValue?.toLowerCase() || '';
       if (targetAudience === 'athletes') return role === 'athlete';
@@ -68,9 +77,15 @@ export async function POST(req: NextRequest) {
         .filter(u => u.phone && u.phone.length >= 6);
     }
 
-    // Always include the admin email in email delivery for verification
-    if (!emailsToDeliver.some(e => e.email === 'nzaiharun28@gmail.com')) {
-      emailsToDeliver.push({ email: 'nzaiharun28@gmail.com', name: 'Admin Harun', role: 'admin' });
+    if (testOnly) {
+      emailsToDeliver = channel === 'sms'
+        ? []
+        : [{ email: adminEmail!, name: 'Admin', role: 'admin' }];
+      phonesToDeliver = channel === 'email'
+        ? []
+        : [{ phone: testPhone!, name: 'Admin' }];
+    } else if (adminEmail && !emailsToDeliver.some(e => e.email === adminEmail)) {
+      emailsToDeliver.push({ email: adminEmail, name: 'Admin', role: 'admin' });
     }
 
     let emailSentCount = 0;

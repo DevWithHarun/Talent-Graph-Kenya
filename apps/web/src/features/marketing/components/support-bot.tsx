@@ -230,7 +230,6 @@ If you are experiencing an issue with your account, email verification, or match
       status: 'open',
       priority: 'medium',
       source: 'landing_bot',
-      adminNotifyEmail: 'nzaiharun28@gmail.com',
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     };
@@ -627,7 +626,7 @@ You can also track it right now in the **"🔍 Track Case"** tab above using you
                     <p className="text-xl font-black text-[var(--glow-color)] tracking-wider">#{ticketSubmittedId}</p>
                     <div className="pt-2 text-[11px] text-white/70 border-t border-white/10 mt-2 flex flex-col gap-1 text-left">
                       <span className="flex items-center gap-1.5"><Mail className="h-3 w-3 text-[var(--glow-color)]" /> <strong>Dispatched to:</strong> {ticketEmail}</span>
-                      <span className="flex items-center gap-1.5"><Mail className="h-3 w-3 text-amber-400" /> <strong>Admin notification:</strong> nzaiharun28@gmail.com</span>
+                      <span className="flex items-center gap-1.5"><Mail className="h-3 w-3 text-amber-400" /> <strong>Admin notification:</strong> Support team inbox</span>
                     </div>
                   </div>
                   <p className="text-xs text-white/60">
@@ -774,7 +773,7 @@ You can also track it right now in the **"🔍 Track Case"** tab above using you
                   </button>
 
                   <p className="text-[10px] text-center text-white/40">
-                    A copy will be sent to your email and the administrative desk at nzaiharun28@gmail.com.
+                    A copy will be sent to your email and the configured support inbox.
                   </p>
                 </form>
               )}
